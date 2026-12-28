@@ -31,7 +31,7 @@ test("CYCLE_STATUS_OPTIONS and formatCycleStatusId cover all 8 Prisma CycleStatu
     assert.ok(label.length > 0);
     assert.notEqual(label, key);
   }
-  assert.equal(formatCycleStatusId("STAGE_3_COMPLETED"), "Tahap 3 Selesai");
+  assert.equal(formatCycleStatusId("STAGE_3_COMPLETED"), "Siklus Tahap 3 Selesai");
 });
 
 test("computeWalletSummary includes consultantBalance only for CONSULTANT", () => {

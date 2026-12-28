@@ -11,6 +11,7 @@ import { StatusBanner } from "@/components/ui/StatusBanner";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { maskAccountNumber } from "@/lib/dashboard-helpers";
+import { formatRoleLabel } from "@/lib/ui-labels";
 import {
   SUPPORTED_BANK_OPTIONS,
   validateBankAccountInput,
@@ -317,7 +318,7 @@ export function ProfileTab({
                 { label: "Nama lengkap", value: data.user.fullName },
                 { label: "Username", value: `@${data.user.username}`, mono: true },
                 { label: "Email", value: data.user.email },
-                { label: "Peran (Role)", value: data.user.role, mono: true },
+                { label: "Peran Akun", value: formatRoleLabel(data.user.role) },
                 {
                   label: "Pengajak",
                   value: data.user.referredBy

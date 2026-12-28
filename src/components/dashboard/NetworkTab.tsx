@@ -25,7 +25,7 @@ function getChildStatusBadge(
   isSuspended?: boolean,
   cycleStatus?: string
 ): { label: string; tone: "aktif" | "menunggu" | "ditolak" | "netral" } {
-  if (isSuspended) return { label: "Suspend", tone: "ditolak" };
+  if (isSuspended) return { label: "Ditangguhkan", tone: "ditolak" };
   if (cycleStatus === "RESET_AWAITING_DEPOSIT")
     return { label: "Reset", tone: "menunggu" };
   if (cycleStatus === "REGISTERED_UNPAID")

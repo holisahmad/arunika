@@ -1,3 +1,9 @@
+import {
+  formatTicketCategoryLabel,
+  formatTicketPriorityLabel,
+  formatTicketStatusLabel,
+} from "./ui-labels";
+
 export type TicketStatusValue =
   | "OPEN"
   | "IN_PROGRESS"
@@ -24,37 +30,15 @@ export const PRIORITY_RANK: Record<TicketPriorityValue, number> = {
 };
 
 export function getTicketStatusLabel(status: string): string {
-  const map: Record<string, string> = {
-    OPEN: "Baru",
-    IN_PROGRESS: "Sedang ditangani",
-    PENDING_MEMBER: "Menunggu member",
-    PENDING_INTERNAL: "Menunggu internal",
-    RESOLVED: "Selesai",
-    CLOSED: "Ditutup/Ditolak",
-  };
-  return map[status] || status;
+  return formatTicketStatusLabel(status);
 }
 
 export function getTicketCategoryLabel(category: string): string {
-  const map: Record<string, string> = {
-    DEPOSIT: "Deposit",
-    WITHDRAWAL: "Penarikan (WD)",
-    BANK_LOCK: "Lock Rekening",
-    EBOOK: "eBook",
-    ACCOUNT: "Akun & Keamanan",
-    OTHER: "Lainnya",
-  };
-  return map[category] || "Lainnya";
+  return formatTicketCategoryLabel(category);
 }
 
 export function getTicketPriorityLabel(priority: string): string {
-  const map: Record<string, string> = {
-    URGENT: "Mendesak",
-    HIGH: "Tinggi",
-    NORMAL: "Normal",
-    LOW: "Rendah",
-  };
-  return map[priority] || "Normal";
+  return formatTicketPriorityLabel(priority);
 }
 
 /**

@@ -18,6 +18,7 @@ import {
   PanelLeftOpen,
 } from "lucide-react";
 import { BRAND_CONFIG } from "@/config/brand";
+import { formatRoleLabel } from "@/lib/ui-labels";
 import { ArunikaLogo } from "./ui/ArunikaLogo";
 import { LiveActivityToast } from "./LiveActivityToast";
 import {
@@ -298,7 +299,7 @@ export function AppShell({
                 {fullName || (username ? `@${username}` : "Member")}
               </div>
               <div className="text-[11px] text-zinc-400 truncate mt-0.5">
-                {username ? `@${username}` : role}
+                {username ? `@${username}` : formatRoleLabel(role)}
                 {city ? ` · ${city}` : ""}
               </div>
             </div>

@@ -3,23 +3,15 @@
  * Activity Timeline, and Masking.
  */
 
-export const CYCLE_STATUS_OPTIONS = [
-  { key: "REGISTERED_UNPAID", label: "Terdaftar Belum Bayar" },
-  { key: "STAGE_1_ACTIVE", label: "Tahap 1 Aktif" },
-  { key: "STAGE_1_QUALIFIED", label: "Tahap 1 Lolos" },
-  { key: "STAGE_2_ACTIVE", label: "Tahap 2 Aktif" },
-  { key: "STAGE_2_QUALIFIED", label: "Tahap 2 Lolos" },
-  { key: "STAGE_3_ACTIVE", label: "Tahap 3 Aktif" },
-  { key: "STAGE_3_COMPLETED", label: "Tahap 3 Selesai" },
-  { key: "RESET_AWAITING_DEPOSIT", label: "Reset Menunggu Deposit Ulang" },
-] as const;
+import {
+  CYCLE_STATUS_OPTIONS,
+  formatCycleStatusLabel,
+} from "./ui-labels";
 
-const CYCLE_STATUS_MAP: Record<string, string> = Object.fromEntries(
-  CYCLE_STATUS_OPTIONS.map((o) => [o.key, o.label])
-);
+export { CYCLE_STATUS_OPTIONS };
 
 export function formatCycleStatusId(status?: string | null): string {
-  return (status && CYCLE_STATUS_MAP[status]) || "Terdaftar Belum Bayar";
+  return formatCycleStatusLabel(status);
 }
 
 export function getEbookQuotaForStage(stage: number): number {

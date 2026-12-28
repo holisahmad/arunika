@@ -2,6 +2,7 @@ import { CycleStatus, UserRole } from "@prisma/client";
 import { getFromCache, invalidateCache, setIntoCache } from "./cache";
 import { calculateDepositBreakdown } from "./matrix-math";
 import { maskAccountNumber } from "./dashboard-helpers";
+import { formatLedgerBucketLabel } from "./ui-labels";
 
 const INVOICE_TTL_MS = 6 * 60 * 60 * 1000; // 6 jam
 
@@ -126,15 +127,4 @@ export function maskBankSnapshot(bankSnapshotJson?: string | null): string {
   }
 }
 
-export function formatLedgerBucketLabel(bucket: string): string {
-  const map: Record<string, string> = {
-    REFERRAL_BALANCE: "Saldo Referral",
-    CYCLE_WITHDRAWABLE: "Saldo Siklus (Siap WD)",
-    LOCKED_STAGE: "Saldo Terkunci",
-    CONSULTANT_BALANCE: "Saldo Konsultan",
-    COMPANY_POOL: "Dana Perusahaan",
-    UNIQUE_CODE_POOL: "Kode Unik",
-    DEVELOPER_FEE: "Biaya Developer",
-  };
-  return map[bucket] || bucket;
-}
+export { formatLedgerBucketLabel };

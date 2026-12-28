@@ -48,6 +48,13 @@ import {
   TicketPriorityValue,
   TicketStatusValue,
 } from "@/lib/ticket-helpers";
+import {
+  formatCycleStatusLabel,
+  formatDepositStatusLabel,
+  formatRoleLabel,
+  formatWithdrawalSourceLabel,
+  formatWithdrawalStatusLabel,
+} from "@/lib/ui-labels";
 
 interface AdminOption {
   id: string;
@@ -765,10 +772,12 @@ export default function CorporateChatWorkspacePage() {
                 @{member.username} · {member.city}
               </div>
             </div>
-            <Badge tone="netral">{member.role}</Badge>
+            <Badge tone="netral">{formatRoleLabel(member.role)}</Badge>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {member.isSuspended && <Badge tone="ditolak">Akun Suspend</Badge>}
+            {member.isSuspended && (
+              <Badge tone="ditolak">Akun Ditangguhkan</Badge>
+            )}
             {member.isWdFrozen && <Badge tone="menunggu">WD Dibekukan</Badge>}
             {!member.isSuspended && !member.isWdFrozen && (
               <Badge tone="aktif">Akun Normal</Badge>
@@ -814,7 +823,7 @@ export default function CorporateChatWorkspacePage() {
                   Siklus #{cycle.cycleNumber} · Tahap {cycle.currentStage}
                 </span>
                 <Badge tone={cycle.status === "ACTIVE" ? "aktif" : "menunggu"}>
-                  {cycle.status}
+                  {formatCycleStatusLabel(cycle.status)}
                 </Badge>
               </div>
               {activeSlot && (
@@ -844,7 +853,7 @@ export default function CorporateChatWorkspacePage() {
             </span>
             {bankAccount && (
               <Badge tone={bankAccount.isLocked ? "aktif" : "menunggu"}>
-                {bankAccount.isLocked ? "Terkunci" : "Belum Lock"}
+                {bankAccount.isLocked ? "Terkunci" : "Belum Dikunci"}
               </Badge>
             )}
           </div>
@@ -894,7 +903,7 @@ export default function CorporateChatWorkspacePage() {
                           : "menunggu"
                     }
                   >
-                    {d.status}
+                    {formatDepositStatusLabel(d.status)}
                   </Badge>
                 </div>
               ))}
@@ -921,7 +930,8 @@ export default function CorporateChatWorkspacePage() {
                       {formatRp(w.netAmount)}
                     </div>
                     <div className="text-[10px] text-zinc-500">
-                      {w.sourceType} · {formatDateShort(w.createdAt)}
+                      {formatWithdrawalSourceLabel(w.sourceType)} ·{" "}
+                      {formatDateShort(w.createdAt)}
                     </div>
                   </div>
                   <Badge
@@ -933,7 +943,7 @@ export default function CorporateChatWorkspacePage() {
                           : "menunggu"
                     }
                   >
-                    {w.status}
+                    {formatWithdrawalStatusLabel(w.status)}
                   </Badge>
                 </div>
               ))}

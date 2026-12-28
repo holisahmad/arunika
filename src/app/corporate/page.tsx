@@ -16,6 +16,11 @@ import { SkeletonCard } from "@/components/ui/SkeletonCard";
 import { StatusBanner } from "@/components/ui/StatusBanner";
 import { inputBaseClass } from "@/components/ui/FormField";
 import { formatCycleStatusId } from "@/lib/dashboard-helpers";
+import {
+  formatCycleStatusLabel,
+  formatRoleLabel,
+  formatWithdrawalSourceLabel,
+} from "@/lib/ui-labels";
 
 const rp = (n: number) => `Rp${Math.round(n).toLocaleString("id-ID")}`;
 
@@ -490,7 +495,7 @@ export default function CorporatePortalPage() {
             kontrol sistem.
           </p>
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            <Badge tone="tahap">{role}</Badge>
+            <Badge tone="tahap">{formatRoleLabel(role)}</Badge>
             <span className="text-xs text-zinc-500">
               Hak akses: {roleSummary[role] || "Operasional korporat"}
             </span>
@@ -713,7 +718,7 @@ export default function CorporatePortalPage() {
                         className="flex items-center justify-between text-xs py-1.5 border-b border-zinc-100 last:border-0"
                       >
                         <span className="font-medium text-zinc-700">
-                          {s.status}
+                          {formatCycleStatusLabel(s.status)}
                         </span>
                         <span className="font-mono font-bold text-zinc-900">
                           {s.count}
@@ -894,7 +899,7 @@ export default function CorporatePortalPage() {
                                   @{w.user.username}
                                 </div>
                                 <div className="text-zinc-500">
-                                  Sumber: {w.sourceType}
+                                  Sumber: {formatWithdrawalSourceLabel(w.sourceType)}
                                   {w.maskedBankLabel ? ` · ${w.maskedBankLabel}` : ""}
                                 </div>
                               </div>
@@ -982,8 +987,8 @@ export default function CorporatePortalPage() {
                     >
                       <option value="ALL">Semua status</option>
                       <option value="AKTIF">Normal</option>
-                      <option value="FROZEN">WD Frozen</option>
-                      <option value="SUSPENDED">Suspended</option>
+                      <option value="FROZEN">WD Dibekukan</option>
+                      <option value="SUSPENDED">Ditangguhkan</option>
                     </select>
                   </div>
                 </div>
@@ -1033,9 +1038,9 @@ export default function CorporatePortalPage() {
                                   }
                                 >
                                   {m.isSuspended
-                                    ? "Suspend"
+                                    ? "Ditangguhkan"
                                     : m.isWdFrozen
-                                    ? "WD Frozen"
+                                    ? "WD Dibekukan"
                                     : "Aktif"}
                                 </Badge>
                               </div>
@@ -1102,7 +1107,7 @@ export default function CorporatePortalPage() {
                                       : "Member tidak dapat melakukan penarikan dana sampai dibuka kembali.",
                                     confirmLabel: m.isWdFrozen
                                       ? "Aktifkan WD"
-                                      : "Freeze WD",
+                                      : "Bekukan WD",
                                     variant: m.isWdFrozen
                                       ? "primary"
                                       : "danger",
@@ -1125,7 +1130,7 @@ export default function CorporatePortalPage() {
                                   })
                                 }
                               >
-                                {m.isWdFrozen ? "Unfreeze" : "Freeze WD"}
+                                {m.isWdFrozen ? "Aktifkan WD" : "Bekukan WD"}
                               </Button>
                               {m.bankAccount?.isLocked && (
                                 <Button
@@ -1243,9 +1248,9 @@ export default function CorporatePortalPage() {
                                     }
                                   >
                                     {m.isSuspended
-                                      ? "Suspend"
+                                      ? "Ditangguhkan"
                                       : m.isWdFrozen
-                                      ? "WD Frozen"
+                                      ? "WD Dibekukan"
                                       : "Aktif"}
                                   </Badge>
                                 </td>
@@ -1315,7 +1320,7 @@ export default function CorporatePortalPage() {
                                             : "Member tidak dapat melakukan penarikan dana sampai dibuka kembali.",
                                           confirmLabel: m.isWdFrozen
                                             ? "Aktifkan WD"
-                                            : "Freeze WD",
+                                            : "Bekukan WD",
                                           variant: m.isWdFrozen
                                             ? "primary"
                                             : "danger",
@@ -1341,7 +1346,7 @@ export default function CorporatePortalPage() {
                                         })
                                       }
                                     >
-                                      {m.isWdFrozen ? "Unfreeze" : "Freeze WD"}
+                                      {m.isWdFrozen ? "Aktifkan WD" : "Bekukan WD"}
                                     </Button>
                                     {m.bankAccount?.isLocked && (
                                       <Button
@@ -1440,13 +1445,13 @@ export default function CorporatePortalPage() {
 
                   <div className="space-y-2.5">
                     {[
-                      { key: "FREEZE_WD", label: "Freeze pengajuan WD" },
-                      { key: "FREEZE_DEPOSIT", label: "Freeze modul deposit" },
+                      { key: "FREEZE_WD", label: "Bekukan pengajuan WD" },
+                      { key: "FREEZE_DEPOSIT", label: "Bekukan modul deposit" },
                       {
                         key: "FREEZE_REGISTER",
-                        label: "Freeze pendaftaran baru",
+                        label: "Bekukan pendaftaran baru",
                       },
-                      { key: "FREEZE_ALL", label: "Maintenance mode" },
+                      { key: "FREEZE_ALL", label: "Mode pemeliharaan sistem" },
                     ].map((item) => {
                       const val =
                         settings.find((s) => s.key === item.key)?.value ||
@@ -1467,10 +1472,10 @@ export default function CorporatePortalPage() {
                               if (item.key === "FREEZE_ALL") {
                                 setConfirmState({
                                   open: true,
-                                  title: "Ubah Maintenance Mode (FREEZE_ALL)",
+                                  title: "Ubah Mode Pemeliharaan Sistem?",
                                   description:
                                     "Tindakan ini akan membekukan/membuka seluruh akses transaksi member secara global.",
-                                  confirmLabel: "Ya, Ubah FREEZE_ALL",
+                                  confirmLabel: "Ya, Ubah Mode",
                                   variant: "danger",
                                   onConfirm: async () => {
                                     setConfirmState(null);
@@ -1952,8 +1957,8 @@ export default function CorporatePortalPage() {
                     key={item.r}
                     className="py-2.5 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4"
                   >
-                    <span className="font-mono font-bold text-[#991B1B] sm:w-36 shrink-0">
-                      {item.r}
+                    <span className="font-semibold text-[#991B1B] sm:w-48 shrink-0">
+                      {formatRoleLabel(item.r)}
                     </span>
                     <span className="text-zinc-600">{item.desc}</span>
                   </div>
