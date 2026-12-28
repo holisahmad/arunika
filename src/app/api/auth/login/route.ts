@@ -1,0 +1,119 @@
+import { NextResponse } from "next/server";
+import bcrypt from "bcryptjs";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
+import {
+  checkBruteForceLockout,
+  checkRateLimit,
+  clearFailedLogin,
+  getClientIp,
+  recordFailedLogin,
+} from "@/lib/rate-limit";
+
+const loginSchema = z.object({
+  identifier: z.string().trim().min(2),
+  password: z.string().min(6),
+});
+
+// Dummy bcrypt hash untuk menyamakan waktu komputasi saat user tidak ditemukan
+const DUMMY_BCRYPT_HASH =
+  "$2b$12$C6UzMDM.H6dfI/f/IKxGhu675n6b8w7pP0n2c8l8fG6t5x9m3wY2q";
+
+export async function POST(request: Request) {
+  const ip = getClientIp(request.headers);
+  const rl = checkRateLimit(`login:${ip}`, 10, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Terlalu banyak percobaan login. Silakan tunggu 1 menit." },
+      { status: 429 }
+    );
+  }
+
+  try {
+    const body = await request.json();
+    const parsed = loginSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Username/email dan password wajib diisi." },
+        { status: 400 }
+      );
+    }
+
+    const idLower = parsed.data.identifier.trim().toLowerCase();
+    const lock = checkBruteForceLockout(idLower);
+    if (lock.isLocked) {
+      return NextResponse.json(
+        {
+          error: `Terlalu banyak percobaan gagal. Coba lagi dalam ${Math.ceil(
+            lock.remainingSeconds / 60
+          )} menit.`,
+        },
+        { status: 429 }
+      );
+    }
+
+    const user = await prisma.user.findFirst({
+      where: { OR: [{ username: idLower }, { email: idLower }] },
+      select: {
+        id: true,
+        username: true,
+        role: true,
+        passwordHash: true,
+        isSuspended: true,
+        sessionVersion: true,
+      },
+    });
+
+    if (!user || !user.passwordHash) {
+      await bcrypt.compare(parsed.data.password, DUMMY_BCRYPT_HASH);
+      recordFailedLogin(idLower);
+      return NextResponse.json(
+        { error: "Kredensial tidak valid." },
+        { status: 401 }
+      );
+    }
+
+    // Verifikasi password sebelum mengungkapkan status suspend
+    const valid = await bcrypt.compare(parsed.data.password, user.passwordHash);
+    if (!valid) {
+      recordFailedLogin(idLower);
+      return NextResponse.json(
+        { error: "Kredensial tidak valid." },
+        { status: 401 }
+      );
+    }
+
+    if (user.isSuspended) {
+      return NextResponse.json(
+        { error: "Akun Anda sedang disuspend oleh Administrator." },
+        { status: 403 }
+      );
+    }
+
+    clearFailedLogin(idLower);
+
+    const token = await signSessionToken({
+      userId: user.id,
+      role: user.role,
+      username: user.username,
+      sessionVersion: user.sessionVersion,
+    });
+
+    const res = NextResponse.json({
+      ok: true,
+      user: { id: user.id, username: user.username, role: user.role },
+    });
+    res.cookies.set(SESSION_COOKIE_NAME, token, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7,
+    });
+    return res;
+  } catch (err) {
+    console.error("Login error:", err);
+    return NextResponse.json({ error: "Gagal login." }, { status: 500 });
+  }
+}

@@ -1,0 +1,394 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_DATABASE_URL")
+}
+
+enum UserRole {
+  COMPANY_MAIN
+  ADMIN_MEMBER
+  CONSULTANT
+  DEVELOPER
+  MEMBER
+}
+
+enum CycleStatus {
+  REGISTERED_UNPAID
+  STAGE_1_ACTIVE
+  STAGE_1_QUALIFIED
+  STAGE_2_ACTIVE
+  STAGE_2_QUALIFIED
+  STAGE_3_ACTIVE
+  STAGE_3_COMPLETED
+  RESET_AWAITING_DEPOSIT
+}
+
+enum DepositStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum WithdrawalSource {
+  REFERRAL
+  CYCLE
+  CONSULTANT
+}
+
+enum WithdrawalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  PENDING_MEMBER
+  PENDING_INTERNAL
+  RESOLVED
+  CLOSED
+}
+
+enum TicketCategory {
+  DEPOSIT
+  WITHDRAWAL
+  BANK_LOCK
+  EBOOK
+  ACCOUNT
+  OTHER
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum LedgerBucket {
+  REFERRAL_BALANCE
+  CYCLE_WITHDRAWABLE
+  LOCKED_STAGE
+  CONSULTANT_BALANCE
+  COMPANY_POOL
+  UNIQUE_CODE_POOL
+  DEVELOPER_FEE
+}
+
+model User {
+  id            String    @id @default(cuid())
+  username      String    @unique
+  email         String    @unique
+  passwordHash  String?
+  googleId      String?   @unique
+  fullName      String
+  waNumber      String
+  city          String
+  role          UserRole  @default(MEMBER)
+  referralCode  String    @unique
+  referredById  String?
+  referredBy    User?     @relation("UserReferrals", fields: [referredById], references: [id])
+  referrals     User[]    @relation("UserReferrals")
+
+  isSuspended   Boolean   @default(false)
+  isWdFrozen    Boolean   @default(false)
+  sessionVersion Int      @default(1)
+  termsVersion  String?
+  termsAcceptedAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  bankAccount        BankAccount?
+  wallet             Wallet?
+  cycles             MatrixCycle[]
+  deposits           Deposit[]           @relation("UserDeposits")
+  reviewedDeposits   Deposit[]           @relation("DepositReviewer")
+  withdrawals        Withdrawal[]        @relation("UserWithdrawals")
+  reviewedWithdrawals Withdrawal[]       @relation("WithdrawalReviewer")
+  ledgerEntries      LedgerTransaction[]
+  ebookAllocations   UserEbookAllocation[]
+  ebookReadProgress  EbookReadProgress[]
+  sentChats          SupportChatMessage[] @relation("ChatSender")
+  chatRooms          SupportChatMessage[] @relation("ChatRoomOwner")
+  supportTickets     SupportTicket[]      @relation("TicketOwner")
+  assignedTickets    SupportTicket[]      @relation("TicketAssignee")
+  resolvedTickets    SupportTicket[]      @relation("TicketResolver")
+  auditLogsAsActor   AuditLog[]           @relation("AuditActor")
+
+  @@index([role])
+  @@index([city])
+  @@index([referredById])
+  @@index([createdAt])
+}
+
+model BankAccount {
+  id                String    @id @default(cuid())
+  userId            String    @unique
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bankName          String
+  accountNumber     String
+  accountHolderName String
+  isLocked          Boolean   @default(false)
+  lockedAt          DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+model Wallet {
+  id                       String   @id @default(cuid())
+  userId                   String   @unique
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  referralBalance          Int      @default(0)
+  cycleWithdrawableBalance Int      @default(0)
+  lockedStageBalance       Int      @default(0)
+  consultantBalance        Int      @default(0)
+  totalWithdrawn           Int      @default(0)
+  updatedAt                DateTime @updatedAt
+}
+
+model MatrixCycle {
+  id                String      @id @default(cuid())
+  userId            String
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cycleNumber       Int         @default(1)
+  status            CycleStatus @default(REGISTERED_UNPAID)
+  currentStage      Int         @default(0)
+  stage1RefCount    Int         @default(0)
+  stage2RefCount    Int         @default(0)
+  stage3RefCount    Int         @default(0)
+  activatedAt       DateTime?
+  completedAt       DateTime?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  slots             MatrixSlot[]
+
+  @@unique([userId, cycleNumber])
+  @@index([status, currentStage])
+}
+
+model MatrixSlot {
+  id            String       @id @default(cuid())
+  cycleId       String
+  cycle         MatrixCycle  @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  userId        String
+  stage         Int
+  queueSeq      Int          @default(autoincrement())
+  qualifiedAt   DateTime     @default(now())
+  parentSlotId  String?
+  parentSlot    MatrixSlot?  @relation("SlotTree", fields: [parentSlotId], references: [id])
+  childSlots    MatrixSlot[] @relation("SlotTree")
+  childrenCount Int          @default(0)
+  isFull        Boolean      @default(false)
+
+  @@unique([cycleId, stage])
+  @@index([stage, isFull, qualifiedAt, queueSeq])
+  @@index([parentSlotId])
+  @@index([userId, stage])
+}
+
+model Deposit {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation("UserDeposits", fields: [userId], references: [id], onDelete: Cascade)
+  cycleNumber   Int           @default(1)
+  baseAmount    Int           @default(500000)
+  activationFee Int           @default(50000)
+  uniqueCode    Int
+  totalAmount   Int
+  paymentMethod String        @default("TRANSFER_MANUAL")
+  proofImageUrl String
+  status        DepositStatus @default(PENDING)
+  rejectReason  String?
+  reviewedById  String?
+  reviewedBy    User?         @relation("DepositReviewer", fields: [reviewedById], references: [id])
+  reviewedAt    DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+}
+
+model Withdrawal {
+  id               String           @id @default(cuid())
+  userId           String
+  user             User             @relation("UserWithdrawals", fields: [userId], references: [id], onDelete: Cascade)
+  sourceType       WithdrawalSource
+  grossAmount      Int
+  feePercent       Int              @default(10)
+  feeAmount        Int
+  netAmount        Int
+  bankSnapshotJson String
+  status           WithdrawalStatus @default(PENDING)
+  rejectReason     String?
+  reviewedById     String?
+  reviewedBy       User?            @relation("WithdrawalReviewer", fields: [reviewedById], references: [id])
+  reviewedAt       DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+}
+
+model LedgerTransaction {
+  id            String       @id @default(cuid())
+  userId        String
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type          String
+  bucket        LedgerBucket
+  amount        Int
+  referenceId   String?
+  description   String
+  createdAt     DateTime     @default(now())
+
+  @@index([userId, createdAt])
+  @@index([bucket, createdAt])
+}
+
+model Ebook {
+  id           String                @id @default(cuid())
+  title        String
+  synopsis     String
+  filePath     String
+  coverWebpUrl String
+  isActive     Boolean               @default(true)
+  isStarter    Boolean               @default(false)
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  allocations  UserEbookAllocation[]
+  readProgress EbookReadProgress[]
+  dailyStats   EbookDailyStat[]
+
+  @@index([isActive])
+  @@index([isStarter, isActive])
+}
+
+model EbookReadProgress {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ebookId          String
+  ebook            Ebook    @relation(fields: [ebookId], references: [id], onDelete: Cascade)
+  maxPageReached   Int      @default(1)
+  totalPages       Int      @default(1)
+  maxPercent       Int      @default(0)
+  lastReadDate     String
+  isStarterSegment Boolean  @default(false)
+  lastReadAt       DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([userId, ebookId])
+  @@index([ebookId, maxPercent])
+  @@index([ebookId, lastReadAt])
+}
+
+model EbookDailyStat {
+  id            String   @id @default(cuid())
+  ebookId       String
+  ebook         Ebook    @relation(fields: [ebookId], references: [id], onDelete: Cascade)
+  date          String
+  segment       String
+  sessions      Int      @default(0)
+  uniqueReaders Int      @default(0)
+  updatedAt     DateTime @updatedAt
+
+  @@unique([ebookId, date, segment])
+  @@index([date, segment])
+}
+
+model UserEbookAllocation {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ebookId     String
+  ebook       Ebook    @relation(fields: [ebookId], references: [id], onDelete: Cascade)
+  grantedPhase Int     @default(1)
+  grantedAt   DateTime @default(now())
+
+  @@unique([userId, ebookId])
+  @@index([userId, grantedPhase])
+}
+
+model SupportTicket {
+  id                 String               @id @default(cuid())
+  userId             String
+  user               User                 @relation("TicketOwner", fields: [userId], references: [id], onDelete: Cascade)
+  subject            String
+  category           TicketCategory       @default(OTHER)
+  priority           TicketPriority       @default(NORMAL)
+  status             TicketStatus         @default(OPEN)
+  assignedToId       String?
+  assignedTo         User?                @relation("TicketAssignee", fields: [assignedToId], references: [id])
+  pendingReason      String?
+  closeReason        String?
+  followUpAt         DateTime?
+  lastMessageAt      DateTime             @default(now())
+  lastMessagePreview String?
+  lastSenderRole     String?
+  adminUnreadCount   Int                  @default(1)
+  memberUnreadCount  Int                  @default(0)
+  adminLastReadAt    DateTime?
+  memberLastReadAt   DateTime?
+  resolutionNote     String?
+  resolvedById       String?
+  resolvedBy         User?                @relation("TicketResolver", fields: [resolvedById], references: [id])
+  resolvedAt         DateTime?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  messages           SupportChatMessage[]
+
+  @@index([status, updatedAt])
+  @@index([status, priority, lastMessageAt])
+  @@index([assignedToId, status])
+  @@index([category, status])
+  @@index([userId, createdAt])
+}
+
+model SupportChatMessage {
+  id            String         @id @default(cuid())
+  ticketId      String?
+  ticket        SupportTicket? @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  roomUserId    String
+  roomUser      User           @relation("ChatRoomOwner", fields: [roomUserId], references: [id], onDelete: Cascade)
+  senderId      String
+  sender        User           @relation("ChatSender", fields: [senderId], references: [id], onDelete: Cascade)
+  message       String
+  imageUrlsJson String?
+  isInternal    Boolean        @default(false)
+  isRead        Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+
+  @@index([ticketId, createdAt])
+  @@index([ticketId, isInternal, createdAt])
+  @@index([roomUserId, createdAt])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  actorId      String
+  actor        User     @relation("AuditActor", fields: [actorId], references: [id], onDelete: Cascade)
+  action       String
+  targetUserId String?
+  metadataJson String?
+  ipAddress    String?
+  createdAt    DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+}
+
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}

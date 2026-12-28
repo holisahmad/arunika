@@ -1,0 +1,49 @@
+{
+  "name": "arunika-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ARUNIKA — Platform Komunitas Jaringan 3-Tahap",
+  "scripts": {
+    "dev": "next dev -H 0.0.0.0",
+    "build": "next build",
+    "postinstall": "prisma generate",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "assets:generate": "node scripts/generate-assets.mjs",
+    "ebooks:import": "node --env-file=.env scripts/import-ebooks.mjs",
+    "ebooks:generate-pages": "node scripts/generate-ebook-pages.mjs",
+    "db:push": "prisma db push",
+    "db:generate": "prisma generate",
+    "db:seed": "node --env-file=.env scripts/seed.mjs",
+    "db:start": "D:\\apps\\PostgreSQL\\17\\bin\\pg_ctl.exe -D .postgres_data -o \"-p 5436 -h 127.0.0.1\" -l .postgres_data/postgres.log start",
+    "db:stop": "D:\\apps\\PostgreSQL\\17\\bin\\pg_ctl.exe -D .postgres_data stop",
+    "test": "npx tsx --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.3.0",
+    "bcryptjs": "^3.0.2",
+    "clsx": "^2.1.1",
+    "jose": "^6.2.18",
+    "lucide-react": "^0.475.0",
+    "mupdf": "^1.28.6",
+    "next": "^15.2.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "sharp": "^0.33.5",
+    "tailwind-merge": "^3.0.2",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^22.13.4",
+    "@types/react": "^19.0.8",
+    "@types/react-dom": "^19.0.3",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.5.2",
+    "prisma": "^6.3.0",
+    "tailwindcss": "^3.4.17",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3"
+  }
+}

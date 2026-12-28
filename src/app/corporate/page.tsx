@@ -1,0 +1,1983 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { Lock, Snowflake } from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ActionToast } from "@/components/ActionToast";
+import { MiniPager } from "@/components/MiniPager";
+import { Card, DarkCard, StatCard } from "@/components/ui/Card";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { MoneyText } from "@/components/ui/MoneyText";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { SkeletonCard } from "@/components/ui/SkeletonCard";
+import { StatusBanner } from "@/components/ui/StatusBanner";
+import { inputBaseClass } from "@/components/ui/FormField";
+import { formatCycleStatusId } from "@/lib/dashboard-helpers";
+
+const rp = (n: number) => `Rp${Math.round(n).toLocaleString("id-ID")}`;
+
+export default function CorporatePortalPage() {
+  const [overview, setOverview] = useState<Record<string, unknown> | null>(null);
+  const [deposits, setDeposits] = useState<
+    Array<{
+      id: string;
+      cycleNumber?: number;
+      uniqueCode?: number;
+      paymentMethod?: string;
+      totalAmount: number;
+      status: string;
+      proofImageUrl: string;
+      createdAt?: string;
+      user: { username: string; fullName: string; city: string };
+    }>
+  >([]);
+  const [withdrawals, setWithdrawals] = useState<
+    Array<{
+      id: string;
+      sourceType: string;
+      grossAmount: number;
+      netAmount: number;
+      maskedBankLabel?: string;
+      status: string;
+      user: { username: string; fullName: string };
+    }>
+  >([]);
+  const [members, setMembers] = useState<
+    Array<{
+      id: string;
+      username: string;
+      fullName: string;
+      city: string;
+      role?: string;
+      maskedWa?: string;
+      cycleStatus?: string;
+      currentStage?: number;
+      isSuspended: boolean;
+      isWdFrozen: boolean;
+      bankAccount?: {
+        isLocked: boolean;
+        bankName: string;
+        maskedNumber?: string;
+      } | null;
+    }>
+  >([]);
+  const [memberTotal, setMemberTotal] = useState(0);
+  const [memberNextCursor, setMemberNextCursor] = useState<number | null>(null);
+  const [memberFilterCity, setMemberFilterCity] = useState("ALL");
+  const [memberFilterStatus, setMemberFilterStatus] = useState("ALL");
+  const [memberSearch, setMemberSearch] = useState("");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [tickets, setTickets] = useState<
+    Array<{
+      id: string;
+      subject: string;
+      status: string;
+      adminUnreadCount?: number;
+      resolutionNote: string | null;
+      resolvedAt: string | null;
+      createdAt?: string;
+      updatedAt?: string;
+      user: { username: string; fullName: string; city: string };
+      resolvedBy: { username: string } | null;
+    }>
+  >([]);
+  const [companyPayForm, setCompanyPayForm] = useState({
+    bankName: "",
+    accountNumber: "",
+    accountHolder: "",
+    qrisMerchant: "",
+    qrisImageUrl: "" as string | null,
+    isLocked: false,
+    lockNow: false,
+  });
+  const [qrisUploadFile, setQrisUploadFile] = useState<File | null>(null);
+  const [isFreezeEditMode, setIsFreezeEditMode] = useState(false);
+  const [isPaymentEditMode, setIsPaymentEditMode] = useState(false);
+  const [isDevConfigEditMode, setIsDevConfigEditMode] = useState(false);
+  const [devConfigForm, setDevConfigForm] = useState({
+    APP_NAME: "ARUNIKA",
+    WD_FEE_PERCENT: "10",
+    WD_COMPANY_SHARE_PERCENT: "80",
+    WD_DEVELOPER_SHARE_PERCENT: "20",
+  });
+  const [feedback, setFeedback] = useState("");
+  const [feedbackType, setFeedbackType] = useState<"success" | "error">("success");
+  const [depPage, setDepPage] = useState(1);
+  const [wdPage, setWdPage] = useState(1);
+  const [memberPage, setMemberPage] = useState(1);
+  const [confirmState, setConfirmState] = useState<{
+    open: boolean;
+    title: string;
+    description: string;
+    confirmLabel?: string;
+    variant?: "danger" | "primary";
+    requireNote?: boolean;
+    noteLabel?: string;
+    notePlaceholder?: string;
+    onConfirm: (note: string) => Promise<void> | void;
+  } | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const notify = (message: string, type: "success" | "error" = "success") => {
+    setFeedbackType(type);
+    setFeedback(message);
+  };
+
+  async function loadAll() {
+    setLoadError(null);
+    try {
+      const ovRes = await fetch("/api/corporate/overview");
+      if (ovRes.status === 401 || ovRes.status === 403) {
+        window.location.href = "/login";
+        return;
+      }
+      if (!ovRes.ok) {
+        setLoadError("Gagal memuat ringkasan korporat. Silakan coba lagi.");
+        return;
+      }
+      const ov = await ovRes.json().catch(() => null);
+      if (!ov?.role) {
+        setLoadError("Respons server korporat tidak valid.");
+        return;
+      }
+      setOverview(ov);
+
+      if (ov.role === "ADMIN_MEMBER" || ov.role === "DEVELOPER") {
+        const [depRes, wdRes, memRes, tRes, payRes] = await Promise.all([
+          fetch("/api/deposits"),
+          fetch("/api/withdrawals"),
+          fetch("/api/admin/members"),
+          fetch("/api/tickets"),
+          fetch("/api/company-payment"),
+        ]);
+        if (depRes.ok) setDeposits((await depRes.json()).deposits || []);
+        if (wdRes.ok) setWithdrawals((await wdRes.json()).withdrawals || []);
+        if (memRes.ok) {
+          const memJson = await memRes.json();
+          setMembers(memJson.members || []);
+          setMemberTotal(memJson.totalMatching ?? (memJson.members?.length || 0));
+          setMemberNextCursor(memJson.nextCursor ?? null);
+        }
+        if (tRes.ok) setTickets((await tRes.json()).tickets || []);
+        if (ov.settings && Array.isArray(ov.settings)) {
+          const sMap = new Map(
+            (ov.settings as Array<{ key: string; value: string }>).map((s) => [
+              s.key,
+              s.value,
+            ])
+          );
+          setDevConfigForm({
+            APP_NAME: sMap.get("APP_NAME") || "ARUNIKA",
+            WD_FEE_PERCENT: sMap.get("WD_FEE_PERCENT") || "10",
+            WD_COMPANY_SHARE_PERCENT:
+              sMap.get("WD_COMPANY_SHARE_PERCENT") || "80",
+            WD_DEVELOPER_SHARE_PERCENT:
+              sMap.get("WD_DEVELOPER_SHARE_PERCENT") || "20",
+          });
+        }
+        if (payRes.ok) {
+          const p = (await payRes.json()).payment;
+          if (p) {
+            setCompanyPayForm({
+              bankName: p.bankName,
+              accountNumber: p.accountNumber,
+              accountHolder: p.accountHolder,
+              qrisMerchant: p.qrisMerchant,
+              qrisImageUrl: p.qrisImageUrl,
+              isLocked: p.isLocked,
+              lockNow: p.isLocked,
+            });
+          }
+        }
+      }
+    } catch {
+      setLoadError("Koneksi bermasalah saat memuat Panel Korporat.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function refreshQueues() {
+    const [ovRes, depRes, wdRes] = await Promise.all([
+      fetch("/api/corporate/overview"),
+      fetch("/api/deposits"),
+      fetch("/api/withdrawals"),
+    ]);
+    if (ovRes.ok) setOverview(await ovRes.json());
+    if (depRes.ok) setDeposits((await depRes.json()).deposits || []);
+    if (wdRes.ok) setWithdrawals((await wdRes.json()).withdrawals || []);
+  }
+
+  async function refreshMembersOnly() {
+    const memRes = await fetch("/api/admin/members");
+    if (memRes.ok) {
+      const memJson = await memRes.json();
+      setMembers(memJson.members || []);
+      setMemberTotal(memJson.totalMatching ?? (memJson.members?.length || 0));
+      setMemberNextCursor(memJson.nextCursor ?? null);
+    }
+  }
+
+  async function loadMoreMembers() {
+    if (memberNextCursor === null) return;
+    const memRes = await fetch(`/api/admin/members?cursor=${memberNextCursor}`);
+    if (memRes.ok) {
+      const memJson = await memRes.json();
+      setMembers((prev) => [...prev, ...(memJson.members || [])]);
+      setMemberNextCursor(memJson.nextCursor ?? null);
+    }
+  }
+
+  useEffect(() => {
+    loadAll();
+  }, []);
+
+  async function handleReviewDeposit(
+    id: string,
+    action: "APPROVED" | "REJECTED"
+  ) {
+    if (action === "REJECTED") {
+      setConfirmState({
+        open: true,
+        title: "Tolak Deposit Member",
+        description:
+          "Deposit yang ditolak akan mengembalikan status ke member beserta alasannya.",
+        confirmLabel: "Tolak Deposit",
+        variant: "danger",
+        requireNote: true,
+        noteLabel: "Alasan Penolakan (wajib)",
+        notePlaceholder: "Misal: Nominal transfer tidak sesuai kode unik...",
+        onConfirm: async (reason) => {
+          setConfirmState(null);
+          const res = await fetch(`/api/deposits/${id}/review`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "REJECTED", rejectReason: reason }),
+          });
+          const d = await res.json();
+          notify(
+            res.ok ? "Deposit ditolak." : d.error,
+            res.ok ? "success" : "error"
+          );
+          void refreshQueues();
+        },
+      });
+      return;
+    }
+
+    setConfirmState({
+      open: true,
+      title: "Setujui Deposit & Aktifkan Slot",
+      description:
+        "Dana akan langsung didistribusikan ke antrean FIFO Tahap 1, bonus referral, dan konsultan.",
+      confirmLabel: "Setujui",
+      variant: "primary",
+      onConfirm: async () => {
+        setConfirmState(null);
+        const res = await fetch(`/api/deposits/${id}/review`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "APPROVED" }),
+        });
+        const d = await res.json();
+        notify(
+          res.ok ? "Deposit disetujui & slot aktif!" : d.error,
+          res.ok ? "success" : "error"
+        );
+        void refreshQueues();
+      },
+    });
+  }
+
+  async function handleReviewWd(id: string, action: "APPROVED" | "REJECTED") {
+    if (action === "REJECTED") {
+      setConfirmState({
+        open: true,
+        title: "Tolak Penarikan (WD)",
+        description:
+          "Saldo akan dikembalikan utuh ke dompet member setelah penolakan.",
+        confirmLabel: "Tolak WD",
+        variant: "danger",
+        requireNote: true,
+        noteLabel: "Alasan Penolakan WD (wajib)",
+        notePlaceholder: "Misal: Rekening tujuan bermasalah...",
+        onConfirm: async (reason) => {
+          setConfirmState(null);
+          const res = await fetch(`/api/withdrawals/${id}/review`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "REJECTED", rejectReason: reason }),
+          });
+          const d = await res.json();
+          notify(
+            res.ok ? "WD ditolak & saldo dikembalikan." : d.error,
+            res.ok ? "success" : "error"
+          );
+          void refreshQueues();
+        },
+      });
+      return;
+    }
+
+    setConfirmState({
+      open: true,
+      title: "Setujui Penarikan Dana (WD)",
+      description:
+        "Pastikan Anda telah mentransfer dana bersih ke rekening tertera sebelum menyetujui.",
+      confirmLabel: "Setujui",
+      variant: "primary",
+      onConfirm: async () => {
+        setConfirmState(null);
+        const res = await fetch(`/api/withdrawals/${id}/review`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "APPROVED" }),
+        });
+        const d = await res.json();
+        notify(res.ok ? "WD disetujui!" : d.error, res.ok ? "success" : "error");
+        void refreshQueues();
+      },
+    });
+  }
+
+  async function toggleFreeze(key: string, currentVal: string) {
+    const nextVal = currentVal === "true" ? "false" : "true";
+    const res = await fetch("/api/admin/controls", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "TOGGLE_SETTING", key, value: nextVal }),
+    });
+    if (res.ok) {
+      notify(`Pengaturan ${key} diubah ke ${nextVal}`);
+      loadAll();
+    }
+  }
+
+  if (loading) {
+    return (
+      <AppShell activeSection="corporate">
+        <div className="space-y-4">
+          <SkeletonCard
+            title="Memuat Panel Korporat"
+            subtitle="Menyiapkan ringkasan operasional sesuai hak akses..."
+            rows={4}
+          />
+          <SkeletonCard title="Memuat antrean verifikasi" rows={3} />
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (loadError || !overview) {
+    return (
+      <AppShell activeSection="corporate">
+        <Card padding="lg" className="max-w-md mx-auto my-8 space-y-4">
+          <StatusBanner
+            tone="error"
+            title="Gagal memuat Panel Korporat"
+            description={loadError || "Data operasional tidak tersedia."}
+          />
+          <Button
+            fullWidth
+            onClick={() => {
+              setLoading(true);
+              void loadAll();
+            }}
+          >
+            Coba lagi
+          </Button>
+        </Card>
+      </AppShell>
+    );
+  }
+
+  const role = String(overview.role || "");
+  const settings =
+    (overview.settings as Array<{ key: string; value: string }>) || [];
+  const devMetrics = overview.developerMetrics as
+    | {
+        totalActivationFee: number;
+        totalUniqueCode: number;
+        developerWdFeeIncome?: number;
+        wdDeveloperSharePercent?: number;
+      }
+    | undefined;
+
+  const statusBreakdown =
+    (overview.cycleStatusBreakdown as Array<{
+      status: string;
+      count: number;
+    }>) || [];
+  const cityBreakdown =
+    (overview.cityBreakdown as Array<{ city: string; count: number }>) || [];
+
+  const activeCount = statusBreakdown
+    .filter((s) => s.status.endsWith("_ACTIVE"))
+    .reduce((acc, s) => acc + s.count, 0);
+  const qualifiedCount = statusBreakdown
+    .filter((s) => s.status.endsWith("_QUALIFIED"))
+    .reduce((acc, s) => acc + s.count, 0);
+  const unpaidCount = statusBreakdown
+    .filter((s) => s.status === "REGISTERED_UNPAID")
+    .reduce((acc, s) => acc + s.count, 0);
+  const resetCount = statusBreakdown
+    .filter((s) => s.status === "RESET_AWAITING_REJOIN")
+    .reduce((acc, s) => acc + s.count, 0);
+
+  const maxCityCount = Math.max(1, ...cityBreakdown.map((c) => c.count));
+
+  const pendingDeposits = deposits.filter((d) => d.status === "PENDING");
+  const pendingWithdrawals = withdrawals.filter((w) => w.status === "PENDING");
+  const pendingDepTotal = pendingDeposits.reduce((s, d) => s + d.totalAmount, 0);
+  const pendingWdTotal = pendingWithdrawals.reduce((s, w) => s + w.netAmount, 0);
+
+  const uniqueCities = Array.from(new Set(members.map((m) => m.city))).filter(
+    Boolean
+  );
+  const mSearchLow = memberSearch.trim().toLowerCase();
+  const filteredMembers = members.filter((m) => {
+    if (memberFilterCity !== "ALL" && m.city !== memberFilterCity) return false;
+    if (memberFilterStatus === "FROZEN" && !m.isWdFrozen) return false;
+    if (memberFilterStatus === "SUSPENDED" && !m.isSuspended) return false;
+    if (
+      memberFilterStatus === "AKTIF" &&
+      (m.isWdFrozen || m.isSuspended)
+    )
+      return false;
+    if (
+      mSearchLow &&
+      !m.fullName.toLowerCase().includes(mSearchLow) &&
+      !m.username.toLowerCase().includes(mSearchLow) &&
+      !m.city.toLowerCase().includes(mSearchLow)
+    )
+      return false;
+    return true;
+  });
+
+  const roleSummary: Record<string, string> = {
+    COMPANY_MAIN:
+      "Dashboard eksekutif, sebaran kota, serta dana perusahaan.",
+    ADMIN_MEMBER:
+      "Verifikasi deposit/WD, chat, impersonasi beraudit, freeze, dan maintenance.",
+    CONSULTANT:
+      "Akses saldo & riwayat dana aktivasi serta WD konsultan kapan saja.",
+    DEVELOPER:
+      "Akses penuh operasional, metrik developer, suspend, dan pengaturan sistem.",
+  };
+
+  return (
+    <AppShell role={role} activeSection="corporate">
+      <div className="space-y-5 animate-bottom-up">
+        <ActionToast
+          message={feedback || null}
+          type={feedbackType}
+          onDone={() => setFeedback("")}
+        />
+
+        {/* HEADER */}
+        <div className="space-y-2">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[#991B1B]">
+            PANEL KORPORAT
+          </div>
+          <h1 className="font-heading text-2xl md:text-3xl font-extrabold text-zinc-900">
+            Ringkasan operasional
+          </h1>
+          <p className="text-sm text-zinc-500">
+            Pantau kinerja jaringan, arus dana perusahaan, verifikasi, dan
+            kontrol sistem.
+          </p>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <Badge tone="tahap">{role}</Badge>
+            <span className="text-xs text-zinc-500">
+              Hak akses: {roleSummary[role] || "Operasional korporat"}
+            </span>
+          </div>
+          {(role === "ADMIN_MEMBER" || role === "DEVELOPER") && (
+            <nav
+              aria-label="Navigasi bagian panel korporat"
+              className="flex flex-wrap gap-2 pt-2"
+            >
+              {[
+                { label: "Ringkasan", href: "#corp-ringkasan" },
+                { label: `Antrean (${pendingDeposits.length + pendingWithdrawals.length})`, href: "#corp-antrean" },
+                { label: `Direktori (${members.length})`, href: "#corp-direktori" },
+                { label: `Ruang Chat (${tickets.filter((t) => t.status !== "RESOLVED" && t.status !== "CLOSED").length})`, href: "#corp-tiket" },
+                { label: "Kontrol", href: "#corp-kontrol" },
+              ].map((nav) => (
+                <a
+                  key={nav.href}
+                  href={nav.href}
+                  className="inline-flex items-center min-h-[38px] px-3.5 py-1.5 rounded-full bg-white border border-[#E5E7EB] hover:border-[#DC2626] text-xs font-semibold text-zinc-700 hover:text-[#991B1B] transition"
+                >
+                  {nav.label}
+                </a>
+              ))}
+            </nav>
+          )}
+        </div>
+
+        {/* CONSULTANT VIEW */}
+        {role === "CONSULTANT" ? (
+          <div className="space-y-4">
+            <DarkCard padding="lg" className="space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#EF4444]">
+                SALDO AKTIVASI KONSULTAN
+              </div>
+              <div className="font-mono text-3xl font-extrabold tabular-nums text-white">
+                <MoneyText amount={Number(overview.consultantBalance || 0)} />
+              </div>
+              <p className="text-xs text-zinc-400">
+                Dana aktivasi Rp50.000/member. Minimum WD Rp50.000 melalui menu
+                Dompet &amp; WD.
+              </p>
+            </DarkCard>
+
+            <Card padding="lg" className="space-y-3">
+              <h2 className="font-heading text-lg font-bold text-zinc-900">
+                Riwayat Pemasukan Aktivasi
+              </h2>
+              {(
+                (overview.activationLedger as Array<{
+                  id: string;
+                  amount: number;
+                  description: string;
+                  createdAt: string;
+                }>) || []
+              ).length === 0 ? (
+                <EmptyState
+                  title="Belum ada pemasukan aktivasi"
+                  description="Pemasukan Rp50.000 per aktivasi member akan tercatat di sini."
+                />
+              ) : (
+                <div className="divide-y divide-zinc-100">
+                  {(
+                    (overview.activationLedger as Array<{
+                      id: string;
+                      amount: number;
+                      description: string;
+                      createdAt: string;
+                    }>) || []
+                  ).map((item) => (
+                    <div
+                      key={item.id}
+                      className="py-2.5 flex items-center justify-between text-xs"
+                    >
+                      <span className="text-zinc-700">{item.description}</span>
+                      <MoneyText
+                        amount={item.amount}
+                        signed
+                        className="font-bold text-emerald-700"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          </div>
+        ) : (
+          <>
+            {/* 4 KPI CARDS */}
+            <div id="corp-ringkasan" className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 scroll-mt-20">
+              <StatCard
+                label="Total / Aktif"
+                value={activeCount || String(overview.totalMembers ?? 0)}
+                subtitle={`Total terdaftar: ${String(overview.totalMembers ?? 0)}`}
+              />
+              <StatCard
+                label="Siap tahap"
+                value={qualifiedCount}
+                subtitle="Syarat tahap terpenuhi"
+              />
+              <StatCard
+                label="Belum aktif"
+                value={unpaidCount}
+                subtitle="Termasuk belum bayar"
+              />
+              <StatCard
+                label="Reset"
+                value={resetCount}
+                subtitle="Menunggu deposit ulang"
+              />
+            </div>
+
+            {/* DARK FINANCIAL SUMMARY CARD */}
+            <DarkCard padding="lg" className="space-y-4">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#EF4444]">
+                DANA PERUSAHAAN
+              </div>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4">
+                  <div className="text-xs text-zinc-400">
+                    Dana masuk perusahaan
+                  </div>
+                  <div className="font-mono text-xl font-extrabold text-white mt-1 tabular-nums">
+                    {rp(Number(overview.totalCompanyInflow ?? 0))}
+                  </div>
+                  <div className="text-[11px] text-zinc-500 mt-1">
+                    Komponen pendaftaran
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4">
+                  <div className="text-xs text-zinc-400">
+                    Income biaya WD (80%)
+                  </div>
+                  <div className="font-mono text-xl font-extrabold text-white mt-1 tabular-nums">
+                    {rp(Number(overview.companyWdFeeIncome ?? 0))}
+                  </div>
+                  <div className="text-[11px] text-zinc-500 mt-1">
+                    Bagian perusahaan dari fee 10%
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4">
+                  <div className="text-xs text-zinc-400">Sudah di-WD</div>
+                  <div className="font-mono text-xl font-extrabold text-white mt-1 tabular-nums">
+                    {rp(Number(overview.totalWdApproved ?? 0))}
+                  </div>
+                  <div className="text-[11px] text-zinc-500 mt-1">
+                    Transfer selesai
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4">
+                  <div className="text-xs text-zinc-400">Sisa dana bersih</div>
+                  <div className="font-mono text-xl font-extrabold text-[#EF4444] mt-1 tabular-nums">
+                    {rp(Number(overview.netCompanyRemaining ?? 0))}
+                  </div>
+                  <div className="text-[11px] text-zinc-500 mt-1">
+                    Dana masuk dikurangi WD selesai
+                  </div>
+                </div>
+              </div>
+            </DarkCard>
+
+            {/* DEVELOPER-ONLY METRICS (NEVER SENT TO COMPANY_MAIN) */}
+            {devMetrics && (
+              <Card padding="lg" className="space-y-3 border-zinc-300">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#991B1B]">
+                  METRIK KHUSUS DEVELOPER
+                </div>
+                <div className="grid sm:grid-cols-3 gap-4 text-xs">
+                  <div>
+                    <div className="text-zinc-500">
+                      Dana Aktivasi (Konsultan)
+                    </div>
+                    <div className="font-mono text-lg font-bold text-zinc-900 mt-0.5">
+                      {rp(devMetrics.totalActivationFee)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-zinc-500">
+                      Total Kode Unik (Developer)
+                    </div>
+                    <div className="font-mono text-lg font-bold text-[#991B1B] mt-0.5">
+                      {rp(devMetrics.totalUniqueCode)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-zinc-500">
+                      {devMetrics.wdDeveloperSharePercent ?? 20}% Biaya Admin WD
+                    </div>
+                    <div className="font-mono text-lg font-bold text-emerald-700 mt-0.5">
+                      {rp(devMetrics.developerWdFeeIncome ?? 0)}
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            )}
+
+            {/* CHARTS: STATUS SIKLUS + SEBARAN KOTA */}
+            <div className="grid md:grid-cols-2 gap-4">
+              <Card padding="lg" className="space-y-4">
+                <div>
+                  <h2 className="font-heading text-lg font-bold text-zinc-900">
+                    Status siklus member
+                  </h2>
+                  <p className="text-xs text-zinc-500">
+                    Distribusi tahap &amp; status antrean aktif
+                  </p>
+                </div>
+                {statusBreakdown.length === 0 ? (
+                  <p className="text-xs text-zinc-500">
+                    Belum ada data siklus.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {statusBreakdown.map((s) => (
+                      <div
+                        key={s.status}
+                        className="flex items-center justify-between text-xs py-1.5 border-b border-zinc-100 last:border-0"
+                      >
+                        <span className="font-medium text-zinc-700">
+                          {s.status}
+                        </span>
+                        <span className="font-mono font-bold text-zinc-900">
+                          {s.count}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+
+              <Card padding="lg" className="space-y-4">
+                <h2 className="font-heading text-lg font-bold text-zinc-900">
+                  Sebaran member per kota
+                </h2>
+                {cityBreakdown.length === 0 ? (
+                  <p className="text-xs text-zinc-500">Belum ada data kota.</p>
+                ) : (
+                  <div className="space-y-3 max-h-56 overflow-y-auto pr-1">
+                    {cityBreakdown.map((c) => {
+                      const pct = Math.max(
+                        8,
+                        Math.round((c.count / maxCityCount) * 100)
+                      );
+                      return (
+                        <div key={c.city} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-semibold text-zinc-800">
+                              {c.city}
+                            </span>
+                            <span className="font-mono text-zinc-600">
+                              {c.count}
+                            </span>
+                          </div>
+                          <div className="w-full h-1.5 rounded-full bg-zinc-100 overflow-hidden">
+                            <div
+                              className="h-full bg-[#DC2626] rounded-full"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </Card>
+            </div>
+
+            {/* VERIFIKASI DEPOSIT & ANTREAN WD */}
+            {(role === "ADMIN_MEMBER" || role === "DEVELOPER") && (
+              <div id="corp-antrean" className="grid md:grid-cols-2 gap-4 scroll-mt-20">
+                <Card padding="lg" className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-heading text-lg font-bold text-zinc-900">
+                        Verifikasi deposit
+                      </h2>
+                      <div className="text-[11px] font-mono text-zinc-500 tabular-nums">
+                        Total antrean: {rp(pendingDepTotal)}
+                      </div>
+                    </div>
+                    <Badge tone="menunggu">
+                      {pendingDeposits.length} Menunggu
+                    </Badge>
+                  </div>
+
+                  {pendingDeposits.length === 0 ? (
+                    <EmptyState
+                      title="Tidak ada deposit menunggu"
+                      description="Semua pengajuan deposit telah diperiksa."
+                    />
+                  ) : (
+                    <div className="space-y-3">
+                      {pendingDeposits
+                        .slice((depPage - 1) * 5, depPage * 5)
+                        .map((d) => (
+                          <div
+                            key={d.id}
+                            className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E5E7EB] space-y-3"
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <a
+                                  href={d.proofImageUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="w-12 h-12 rounded-lg border border-[#E5E7EB] bg-white overflow-hidden shrink-0 flex items-center justify-center text-[10px] font-bold text-zinc-500"
+                                >
+                                  <img
+                                    src={d.proofImageUrl}
+                                    alt={`Bukti ${d.user.username}`}
+                                    className="w-full h-full object-cover"
+                                  />
+                                </a>
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-sm text-zinc-900 truncate">
+                                    {d.user.fullName}
+                                  </div>
+                                  <div className="text-xs text-zinc-500 truncate">
+                                    @{d.user.username} · {d.user.city}
+                                  </div>
+                                  <div className="text-[11px] text-zinc-500 font-mono mt-0.5">
+                                    Siklus #{d.cycleNumber ?? 1} ·{" "}
+                                    {d.paymentMethod === "QRIS" ? "QRIS" : "Bank"}
+                                    {d.uniqueCode ? ` · Kode ${d.uniqueCode}` : ""}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="font-mono font-bold text-sm text-zinc-900 shrink-0 tabular-nums">
+                                {rp(d.totalAmount)}
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2">
+                              <Button
+                                size="sm"
+                                fullWidth
+                                onClick={() =>
+                                  handleReviewDeposit(d.id, "APPROVED")
+                                }
+                              >
+                                Setujui
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                fullWidth
+                                onClick={() =>
+                                  handleReviewDeposit(d.id, "REJECTED")
+                                }
+                              >
+                                Tolak
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
+                      <MiniPager
+                        page={depPage}
+                        totalItems={pendingDeposits.length}
+                        pageSize={5}
+                        onChange={setDepPage}
+                      />
+                    </div>
+                  )}
+                </Card>
+
+                <Card padding="lg" className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-heading text-lg font-bold text-zinc-900">
+                        Antrean WD
+                      </h2>
+                      <div className="text-[11px] font-mono text-zinc-500 tabular-nums">
+                        Total bersih: {rp(pendingWdTotal)}
+                      </div>
+                    </div>
+                    <Badge tone="menunggu">
+                      {pendingWithdrawals.length} Menunggu
+                    </Badge>
+                  </div>
+
+                  {pendingWithdrawals.length === 0 ? (
+                    <EmptyState
+                      title="Tidak ada antrean WD"
+                      description="Semua pengajuan penarikan dana telah diproses."
+                    />
+                  ) : (
+                    <div className="space-y-3">
+                      {pendingWithdrawals
+                        .slice((wdPage - 1) * 5, wdPage * 5)
+                        .map((w) => (
+                          <div
+                            key={w.id}
+                            className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E5E7EB] space-y-3 text-xs"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <div className="font-semibold text-sm text-zinc-900">
+                                  @{w.user.username}
+                                </div>
+                                <div className="text-zinc-500">
+                                  Sumber: {w.sourceType}
+                                  {w.maskedBankLabel ? ` · ${w.maskedBankLabel}` : ""}
+                                </div>
+                              </div>
+                              <div className="text-right font-mono tabular-nums">
+                                <div className="font-bold text-zinc-900">
+                                  {rp(w.grossAmount)}
+                                </div>
+                                <div className="text-zinc-500">
+                                  Bersih {rp(w.netAmount)}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2">
+                              <Button
+                                size="sm"
+                                fullWidth
+                                onClick={() => handleReviewWd(w.id, "APPROVED")}
+                              >
+                                Setujui
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                fullWidth
+                                onClick={() => handleReviewWd(w.id, "REJECTED")}
+                              >
+                                Tolak
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
+                      <MiniPager
+                        page={wdPage}
+                        totalItems={pendingWithdrawals.length}
+                        pageSize={5}
+                        onChange={setWdPage}
+                      />
+                    </div>
+                  )}
+                </Card>
+              </div>
+            )}
+
+            {/* DIREKTORI MEMBER */}
+            {(role === "ADMIN_MEMBER" || role === "DEVELOPER") && (
+              <Card id-anchor="corp-direktori" padding="lg" className="space-y-4">
+                <div id="corp-direktori" className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 scroll-mt-20">
+                  <h2 className="font-heading text-lg font-bold text-zinc-900">
+                    Direktori member ({filteredMembers.length})
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      value={memberSearch}
+                      onChange={(e) => {
+                        setMemberSearch(e.target.value);
+                        setMemberPage(1);
+                      }}
+                      placeholder="Cari nama, @username, kota..."
+                      className={inputBaseClass}
+                    />
+                    <select
+                      value={memberFilterCity}
+                      onChange={(e) => {
+                        setMemberFilterCity(e.target.value);
+                        setMemberPage(1);
+                      }}
+                      className={inputBaseClass}
+                    >
+                      <option value="ALL">Semua kota</option>
+                      {uniqueCities.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={memberFilterStatus}
+                      onChange={(e) => {
+                        setMemberFilterStatus(e.target.value);
+                        setMemberPage(1);
+                      }}
+                      className={inputBaseClass}
+                    >
+                      <option value="ALL">Semua status</option>
+                      <option value="AKTIF">Normal</option>
+                      <option value="FROZEN">WD Frozen</option>
+                      <option value="SUSPENDED">Suspended</option>
+                    </select>
+                  </div>
+                </div>
+
+                {filteredMembers.length === 0 ? (
+                  <EmptyState
+                    title="Tidak ada member cocok"
+                    description="Ubah filter kota atau status untuk melihat member lainnya."
+                  />
+                ) : (
+                  <>
+                    {/* Mobile Cards */}
+                    <div className="space-y-2.5 md:hidden">
+                      {filteredMembers
+                        .slice((memberPage - 1) * 5, memberPage * 5)
+                        .map((m) => (
+                          <div
+                            key={m.id}
+                            className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E5E7EB] space-y-2.5 text-xs"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <div className="font-semibold text-sm text-zinc-900">
+                                  {m.fullName}
+                                </div>
+                                <div className="text-zinc-500">
+                                  @{m.username} · {m.city}
+                                  {m.maskedWa ? ` · ${m.maskedWa}` : ""}
+                                </div>
+                                <div className="text-[11px] text-zinc-500 mt-0.5">
+                                  {formatCycleStatusId(m.cycleStatus)}
+                                  {m.bankAccount
+                                    ? ` · ${m.bankAccount.bankName} ${
+                                        m.bankAccount.maskedNumber || ""
+                                      }`
+                                    : ""}
+                                </div>
+                              </div>
+                              <div className="flex flex-col items-end gap-1">
+                                <Badge
+                                  tone={
+                                    m.isSuspended
+                                      ? "ditolak"
+                                      : m.isWdFrozen
+                                      ? "menunggu"
+                                      : "aktif"
+                                  }
+                                >
+                                  {m.isSuspended
+                                    ? "Suspend"
+                                    : m.isWdFrozen
+                                    ? "WD Frozen"
+                                    : "Aktif"}
+                                </Badge>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() =>
+                                  setConfirmState({
+                                    open: true,
+                                    title: `Masuk ke Akun @${m.username} (Impersonate)`,
+                                    description:
+                                      "Anda akan masuk ke akun member tanpa login. Seluruh aktivitas akan dicatat di Audit Log.",
+                                    confirmLabel: "Masuk ke Akun Member",
+                                    variant: "primary",
+                                    requireNote: true,
+                                    noteLabel:
+                                      "Catatan / Alasan Impersonate (wajib)",
+                                    notePlaceholder:
+                                      "Misal: Membantu cek kendala tiket atau verifikasi saldo...",
+                                    onConfirm: async (reason) => {
+                                      setConfirmState(null);
+                                      const r = await fetch(
+                                        "/api/admin/controls",
+                                        {
+                                          method: "POST",
+                                          headers: {
+                                            "Content-Type": "application/json",
+                                          },
+                                          body: JSON.stringify({
+                                            action: "IMPERSONATE_START",
+                                            targetUserId: m.id,
+                                            reason,
+                                          }),
+                                        }
+                                      );
+                                      if (r.ok) {
+                                        window.location.href = "/dashboard";
+                                      } else {
+                                        const d = await r.json();
+                                        notify(
+                                          d.error || "Gagal impersonate.",
+                                          "error"
+                                        );
+                                      }
+                                    },
+                                  })
+                                }
+                              >
+                                Impersonate
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="soft"
+                                onClick={() =>
+                                  setConfirmState({
+                                    open: true,
+                                    title: m.isWdFrozen
+                                      ? `Aktifkan WD @${m.username}?`
+                                      : `Bekukan WD @${m.username}?`,
+                                    description: m.isWdFrozen
+                                      ? "Member akan dapat mengajukan penarikan dana kembali."
+                                      : "Member tidak dapat melakukan penarikan dana sampai dibuka kembali.",
+                                    confirmLabel: m.isWdFrozen
+                                      ? "Aktifkan WD"
+                                      : "Freeze WD",
+                                    variant: m.isWdFrozen
+                                      ? "primary"
+                                      : "danger",
+                                    onConfirm: async () => {
+                                      setConfirmState(null);
+                                      await fetch("/api/admin/controls", {
+                                        method: "POST",
+                                        headers: {
+                                          "Content-Type": "application/json",
+                                        },
+                                        body: JSON.stringify({
+                                          action: "FREEZE_USER_WD",
+                                          targetUserId: m.id,
+                                          frozen: !m.isWdFrozen,
+                                        }),
+                                      });
+                                      notify("Status WD member diperbarui.");
+                                      void refreshMembersOnly();
+                                    },
+                                  })
+                                }
+                              >
+                                {m.isWdFrozen ? "Unfreeze" : "Freeze WD"}
+                              </Button>
+                              {m.bankAccount?.isLocked && (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() =>
+                                    setConfirmState({
+                                      open: true,
+                                      title: `Buka Kunci Rekening @${m.username}`,
+                                      description:
+                                        "Pastikan member telah menghubungi via Live Chat dan melampirkan bukti kepemilikan rekening yang valid.",
+                                      confirmLabel: "Buka Kunci Bank",
+                                      variant: "danger",
+                                      requireNote: true,
+                                      noteLabel:
+                                        "Catatan Verifikasi Bukti (wajib)",
+                                      notePlaceholder:
+                                        "Misal: Terverifikasi via Tiket Chat + lampiran buku tabungan...",
+                                      onConfirm: async (reason) => {
+                                        setConfirmState(null);
+                                        const r = await fetch(
+                                          "/api/admin/controls",
+                                          {
+                                            method: "POST",
+                                            headers: {
+                                              "Content-Type":
+                                                "application/json",
+                                            },
+                                            body: JSON.stringify({
+                                              action: "UNLOCK_USER_BANK",
+                                              targetUserId: m.id,
+                                              reason,
+                                            }),
+                                          }
+                                        );
+                                        const rd = await r.json().catch(() => ({}));
+                                        if (r.ok) {
+                                          notify(
+                                            "Kunci rekening member berhasil dibuka."
+                                          );
+                                          void refreshMembersOnly();
+                                        } else {
+                                          notify(
+                                            rd.error || "Gagal membuka kunci rekening.",
+                                            "error"
+                                          );
+                                        }
+                                      },
+                                    })
+                                  }
+                                >
+                                  Buka Bank
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+
+                    {/* Desktop Table */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-[#E5E7EB] text-zinc-500">
+                            <th className="py-2.5 px-3 font-semibold">Nama</th>
+                            <th className="py-2.5 px-3 font-semibold">
+                              Username
+                            </th>
+                            <th className="py-2.5 px-3 font-semibold">Kota</th>
+                            <th className="py-2.5 px-3 font-semibold">
+                              Status
+                            </th>
+                            <th className="py-2.5 px-3 font-semibold text-right">
+                              Aksi
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-100">
+                          {filteredMembers
+                            .slice((memberPage - 1) * 5, memberPage * 5)
+                            .map((m) => (
+                              <tr key={m.id} className="hover:bg-zinc-50/70">
+                                <td className="py-3 px-3">
+                                  <div className="font-semibold text-zinc-900">
+                                    {m.fullName}
+                                  </div>
+                                  <div className="text-[11px] text-zinc-500">
+                                    {formatCycleStatusId(m.cycleStatus)}
+                                    {m.bankAccount
+                                      ? ` · ${m.bankAccount.bankName} ${
+                                          m.bankAccount.maskedNumber || ""
+                                        }`
+                                      : ""}
+                                  </div>
+                                </td>
+                                <td className="py-3 px-3 text-zinc-600">
+                                  <div>@{m.username}</div>
+                                  {m.maskedWa && (
+                                    <div className="text-[11px] font-mono text-zinc-400">
+                                      {m.maskedWa}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="py-3 px-3 text-zinc-600">
+                                  {m.city}
+                                </td>
+                                <td className="py-3 px-3">
+                                  <Badge
+                                    tone={
+                                      m.isSuspended
+                                        ? "ditolak"
+                                        : m.isWdFrozen
+                                        ? "menunggu"
+                                        : "aktif"
+                                    }
+                                  >
+                                    {m.isSuspended
+                                      ? "Suspend"
+                                      : m.isWdFrozen
+                                      ? "WD Frozen"
+                                      : "Aktif"}
+                                  </Badge>
+                                </td>
+                                <td className="py-3 px-3 text-right">
+                                  <div className="inline-flex gap-1.5">
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      onClick={() =>
+                                        setConfirmState({
+                                          open: true,
+                                          title: `Masuk ke Akun @${m.username} (Impersonate)`,
+                                          description:
+                                            "Anda akan masuk ke akun member tanpa login. Seluruh aktivitas akan dicatat di Audit Log.",
+                                          confirmLabel: "Masuk ke Akun Member",
+                                          variant: "primary",
+                                          requireNote: true,
+                                          noteLabel:
+                                            "Catatan / Alasan Impersonate (wajib)",
+                                          notePlaceholder:
+                                            "Misal: Membantu cek kendala tiket atau verifikasi saldo...",
+                                          onConfirm: async (reason) => {
+                                            setConfirmState(null);
+                                            const r = await fetch(
+                                              "/api/admin/controls",
+                                              {
+                                                method: "POST",
+                                                headers: {
+                                                  "Content-Type":
+                                                    "application/json",
+                                                },
+                                                body: JSON.stringify({
+                                                  action: "IMPERSONATE_START",
+                                                  targetUserId: m.id,
+                                                  reason,
+                                                }),
+                                              }
+                                            );
+                                            if (r.ok) {
+                                              window.location.href =
+                                                "/dashboard";
+                                            } else {
+                                              const d = await r.json();
+                                              notify(
+                                                d.error ||
+                                                  "Gagal impersonate.",
+                                                "error"
+                                              );
+                                            }
+                                          },
+                                        })
+                                      }
+                                    >
+                                      Impersonate
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="soft"
+                                      onClick={() =>
+                                        setConfirmState({
+                                          open: true,
+                                          title: m.isWdFrozen
+                                            ? `Aktifkan WD @${m.username}?`
+                                            : `Bekukan WD @${m.username}?`,
+                                          description: m.isWdFrozen
+                                            ? "Member akan dapat mengajukan penarikan dana kembali."
+                                            : "Member tidak dapat melakukan penarikan dana sampai dibuka kembali.",
+                                          confirmLabel: m.isWdFrozen
+                                            ? "Aktifkan WD"
+                                            : "Freeze WD",
+                                          variant: m.isWdFrozen
+                                            ? "primary"
+                                            : "danger",
+                                          onConfirm: async () => {
+                                            setConfirmState(null);
+                                            await fetch("/api/admin/controls", {
+                                              method: "POST",
+                                              headers: {
+                                                "Content-Type":
+                                                  "application/json",
+                                              },
+                                              body: JSON.stringify({
+                                                action: "FREEZE_USER_WD",
+                                                targetUserId: m.id,
+                                                frozen: !m.isWdFrozen,
+                                              }),
+                                            });
+                                            notify(
+                                              "Status WD member diperbarui."
+                                            );
+                                            void refreshMembersOnly();
+                                          },
+                                        })
+                                      }
+                                    >
+                                      {m.isWdFrozen ? "Unfreeze" : "Freeze WD"}
+                                    </Button>
+                                    {m.bankAccount?.isLocked && (
+                                      <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        onClick={() =>
+                                          setConfirmState({
+                                            open: true,
+                                            title: `Buka Kunci Rekening @${m.username}`,
+                                            description:
+                                              "Pastikan member telah menghubungi via Live Chat dan melampirkan bukti kepemilikan rekening yang valid.",
+                                            confirmLabel: "Buka Kunci Bank",
+                                            variant: "danger",
+                                            requireNote: true,
+                                            noteLabel:
+                                              "Catatan Verifikasi Bukti (wajib)",
+                                            notePlaceholder:
+                                              "Misal: Terverifikasi via Tiket Chat + lampiran buku tabungan...",
+                                            onConfirm: async (reason) => {
+                                              setConfirmState(null);
+                                              const r = await fetch(
+                                                "/api/admin/controls",
+                                                {
+                                                  method: "POST",
+                                                  headers: {
+                                                    "Content-Type":
+                                                      "application/json",
+                                                  },
+                                                  body: JSON.stringify({
+                                                    action: "UNLOCK_USER_BANK",
+                                                    targetUserId: m.id,
+                                                    reason,
+                                                  }),
+                                                }
+                                              );
+                                              if (r.ok) {
+                                                notify(
+                                                  "Kunci rekening member berhasil dibuka."
+                                                );
+                                                void refreshMembersOnly();
+                                              }
+                                            },
+                                          })
+                                        }
+                                      >
+                                        Buka Bank
+                                      </Button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <MiniPager
+                        page={memberPage}
+                        totalItems={filteredMembers.length}
+                        pageSize={5}
+                        onChange={setMemberPage}
+                      />
+                      {memberNextCursor !== null && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => void loadMoreMembers()}
+                        >
+                          Muat lebih banyak ({members.length}/{memberTotal})
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </Card>
+            )}
+
+            {/* KONTROL OPERASIONAL & FREEZE MODUL */}
+            {(role === "ADMIN_MEMBER" || role === "DEVELOPER") && (
+              <div id="corp-kontrol" className="grid md:grid-cols-2 gap-4 scroll-mt-20">
+                <Card padding="lg" className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-heading text-lg font-bold text-zinc-900 flex items-center gap-2">
+                      <Snowflake className="w-4 h-4 text-[#DC2626]" />
+                      Kontrol operasional
+                    </h2>
+                    <Button
+                      size="sm"
+                      variant={isFreezeEditMode ? "primary" : "secondary"}
+                      onClick={() => setIsFreezeEditMode((v) => !v)}
+                    >
+                      {isFreezeEditMode ? "Kunci Kontrol" : "Edit Kontrol"}
+                    </Button>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {[
+                      { key: "FREEZE_WD", label: "Freeze pengajuan WD" },
+                      { key: "FREEZE_DEPOSIT", label: "Freeze modul deposit" },
+                      {
+                        key: "FREEZE_REGISTER",
+                        label: "Freeze pendaftaran baru",
+                      },
+                      { key: "FREEZE_ALL", label: "Maintenance mode" },
+                    ].map((item) => {
+                      const val =
+                        settings.find((s) => s.key === item.key)?.value ||
+                        "false";
+                      const active = val === "true";
+                      return (
+                        <div
+                          key={item.key}
+                          className="flex items-center justify-between py-2 border-b border-zinc-100 last:border-0"
+                        >
+                          <span className="text-sm font-medium text-zinc-800">
+                            {item.label}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={!isFreezeEditMode}
+                            onClick={() => {
+                              if (item.key === "FREEZE_ALL") {
+                                setConfirmState({
+                                  open: true,
+                                  title: "Ubah Maintenance Mode (FREEZE_ALL)",
+                                  description:
+                                    "Tindakan ini akan membekukan/membuka seluruh akses transaksi member secara global.",
+                                  confirmLabel: "Ya, Ubah FREEZE_ALL",
+                                  variant: "danger",
+                                  onConfirm: async () => {
+                                    setConfirmState(null);
+                                    await toggleFreeze(item.key, val);
+                                  },
+                                });
+                                return;
+                              }
+                              toggleFreeze(item.key, val);
+                            }}
+                            aria-pressed={active}
+                            className={`relative w-11 h-6 rounded-full transition disabled:opacity-50 ${
+                              active ? "bg-[#DC2626]" : "bg-zinc-200"
+                            }`}
+                          >
+                            <span
+                              className={`block w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                                active ? "translate-x-6" : "translate-x-1"
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-zinc-500">
+                    Perubahan kontrol dan impersonasi wajib dicatat di audit
+                    log.
+                  </p>
+                </Card>
+
+                {/* KELOLA & UPLOAD EBOOK */}
+                <Card padding="lg" className="space-y-3 flex flex-col justify-between">
+                  <div className="space-y-2">
+                    <h2 className="font-heading text-lg font-bold text-zinc-900">
+                      Kelola &amp; Upload eBook
+                    </h2>
+                    <p className="text-xs text-zinc-500 leading-relaxed">
+                      Unggah PDF beserta cover gambar melalui halaman khusus
+                      admin. Judul &amp; sinopsis dibuat otomatis dan dapat
+                      diedit, lalu halaman dikonversi otomatis di background ke
+                      WebP ber-watermark korporat.
+                    </p>
+                  </div>
+                  <div className="pt-2">
+                    <Link
+                      href="/corporate/ebooks"
+                      className="inline-flex items-center justify-center w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-sm font-semibold transition"
+                    >
+                      Buka Halaman Upload eBook
+                    </Link>
+                  </div>
+                </Card>
+              </div>
+            )}
+
+            {/* PENGATURAN SISTEM INTI (DEVELOPER) */}
+            {role === "DEVELOPER" && (
+              <Card padding="lg" className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-heading text-lg font-bold text-zinc-900">
+                      Pengaturan Sistem Inti (Developer)
+                    </h2>
+                    <p className="text-xs text-zinc-500">
+                      Terkunci secara default agar parameter biaya &amp; nama
+                      aplikasi tidak berubah karena salah klik.
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant={isDevConfigEditMode ? "primary" : "secondary"}
+                    onClick={() => setIsDevConfigEditMode((v) => !v)}
+                  >
+                    {isDevConfigEditMode ? "Batal / Kunci" : "Edit Config"}
+                  </Button>
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const cPct = Number(devConfigForm.WD_COMPANY_SHARE_PERCENT);
+                    const dPct = Number(devConfigForm.WD_DEVELOPER_SHARE_PERCENT);
+                    if (
+                      !Number.isInteger(cPct) ||
+                      !Number.isInteger(dPct) ||
+                      cPct + dPct !== 100
+                    ) {
+                      notify(
+                        "Jumlah porsi perusahaan + developer harus tepat 100%.",
+                        "error"
+                      );
+                      return;
+                    }
+                    setConfirmState({
+                      open: true,
+                      title: "Simpan Pengaturan Sistem Inti?",
+                      description: `Perubahan parameter biaya WD (${devConfigForm.WD_FEE_PERCENT}% · ${devConfigForm.WD_COMPANY_SHARE_PERCENT}/${devConfigForm.WD_DEVELOPER_SHARE_PERCENT}) memengaruhi transaksi berikutnya.`,
+                      confirmLabel: "Simpan & Kunci Config",
+                      variant: "danger",
+                      onConfirm: async () => {
+                        setConfirmState(null);
+                        const keys = [
+                          "APP_NAME",
+                          "WD_FEE_PERCENT",
+                          "WD_COMPANY_SHARE_PERCENT",
+                        ] as const;
+                        for (const key of keys) {
+                          const r = await fetch("/api/admin/controls", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              action: "TOGGLE_SETTING",
+                              key,
+                              value: devConfigForm[key],
+                            }),
+                          });
+                          if (!r.ok) {
+                            const d = await r.json().catch(() => ({}));
+                            notify(
+                              d.error || `Gagal menyimpan ${key}.`,
+                              "error"
+                            );
+                            return;
+                          }
+                        }
+                        setIsDevConfigEditMode(false);
+                        notify(
+                          "Pengaturan Sistem Inti berhasil diperbarui dan dikunci kembali."
+                        );
+                        void refreshQueues();
+                      },
+                    });
+                  }}
+                  className="grid sm:grid-cols-4 gap-3 text-xs"
+                >
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      Nama Aplikasi
+                    </label>
+                    <input
+                      type="text"
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.APP_NAME}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          APP_NAME: e.target.value,
+                        })
+                      }
+                      className={inputBaseClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      Biaya Admin WD (%)
+                    </label>
+                    <input
+                      type="number"
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.WD_FEE_PERCENT}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          WD_FEE_PERCENT: e.target.value,
+                        })
+                      }
+                      className={`${inputBaseClass} font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      Porsi Perusahaan (%)
+                    </label>
+                    <input
+                      type="number"
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.WD_COMPANY_SHARE_PERCENT}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        const comp =
+                          Number.isFinite(val) && val >= 0 && val <= 100
+                            ? String(100 - Math.round(val))
+                            : devConfigForm.WD_DEVELOPER_SHARE_PERCENT;
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          WD_COMPANY_SHARE_PERCENT: e.target.value,
+                          WD_DEVELOPER_SHARE_PERCENT: comp,
+                        });
+                      }}
+                      className={`${inputBaseClass} font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      Porsi Developer (%)
+                    </label>
+                    <input
+                      type="number"
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.WD_DEVELOPER_SHARE_PERCENT}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        const comp =
+                          Number.isFinite(val) && val >= 0 && val <= 100
+                            ? String(100 - Math.round(val))
+                            : devConfigForm.WD_COMPANY_SHARE_PERCENT;
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          WD_DEVELOPER_SHARE_PERCENT: e.target.value,
+                          WD_COMPANY_SHARE_PERCENT: comp,
+                        });
+                      }}
+                      className={`${inputBaseClass} font-mono`}
+                    />
+                  </div>
+                  {isDevConfigEditMode && (
+                    <div className="sm:col-span-4 flex justify-end">
+                      <Button type="submit">Simpan &amp; Kunci Config</Button>
+                    </div>
+                  )}
+                </form>
+              </Card>
+            )}
+
+            {/* REKENING PERUSAHAAN & QRIS */}
+            {(role === "ADMIN_MEMBER" || role === "DEVELOPER") && (
+              <Card padding="lg" className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-heading text-lg font-bold text-zinc-900">
+                    Rekening Perusahaan &amp; QRIS
+                  </h2>
+                  <div className="flex items-center gap-2">
+                    <Badge
+                      tone={companyPayForm.isLocked ? "aktif" : "menunggu"}
+                      withLockIcon={companyPayForm.isLocked}
+                    >
+                      {companyPayForm.isLocked ? "Terkunci" : "Siap Edit"}
+                    </Badge>
+                    {!companyPayForm.isLocked && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setIsPaymentEditMode((v) => !v)}
+                      >
+                        {isPaymentEditMode ? "Batal" : "Edit Rekening"}
+                      </Button>
+                    )}
+                    {role === "DEVELOPER" && companyPayForm.isLocked && (
+                      <Button
+                        size="sm"
+                        variant="soft"
+                        onClick={async () => {
+                          const r = await fetch("/api/company-payment", {
+                            method: "PATCH",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ locked: false }),
+                          });
+                          if (r.ok) {
+                            notify("Kunci Rekening Perusahaan dibuka.");
+                            loadAll();
+                          }
+                        }}
+                      >
+                        Buka Kunci (Developer)
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const fd = new FormData();
+                    fd.append("bankName", companyPayForm.bankName);
+                    fd.append("accountNumber", companyPayForm.accountNumber);
+                    fd.append("accountHolder", companyPayForm.accountHolder);
+                    fd.append("qrisMerchant", companyPayForm.qrisMerchant);
+                    fd.append("lockNow", String(companyPayForm.lockNow));
+                    if (qrisUploadFile) fd.append("qrisImage", qrisUploadFile);
+
+                    const r = await fetch("/api/company-payment", {
+                      method: "PUT",
+                      body: fd,
+                    });
+                    const d = await r.json();
+                    notify(
+                      r.ok
+                        ? "Rekening Perusahaan & QRIS diperbarui."
+                        : d.error,
+                      r.ok ? "success" : "error"
+                    );
+                    if (r.ok) {
+                      setQrisUploadFile(null);
+                      setIsPaymentEditMode(false);
+                      loadAll();
+                    }
+                  }}
+                  className="grid sm:grid-cols-2 gap-3"
+                >
+                  <input
+                    type="text"
+                    required
+                    disabled={companyPayForm.isLocked || !isPaymentEditMode}
+                    placeholder="Nama Bank"
+                    value={companyPayForm.bankName}
+                    onChange={(e) =>
+                      setCompanyPayForm({
+                        ...companyPayForm,
+                        bankName: e.target.value,
+                      })
+                    }
+                    className={inputBaseClass}
+                  />
+                  <input
+                    type="text"
+                    required
+                    disabled={companyPayForm.isLocked || !isPaymentEditMode}
+                    placeholder="Nomor Rekening Perusahaan"
+                    value={companyPayForm.accountNumber}
+                    onChange={(e) =>
+                      setCompanyPayForm({
+                        ...companyPayForm,
+                        accountNumber: e.target.value,
+                      })
+                    }
+                    className={`${inputBaseClass} font-mono`}
+                  />
+                  <input
+                    type="text"
+                    required
+                    disabled={companyPayForm.isLocked || !isPaymentEditMode}
+                    placeholder="Atas Nama Rekening"
+                    value={companyPayForm.accountHolder}
+                    onChange={(e) =>
+                      setCompanyPayForm({
+                        ...companyPayForm,
+                        accountHolder: e.target.value,
+                      })
+                    }
+                    className={inputBaseClass}
+                  />
+                  <input
+                    type="text"
+                    required
+                    disabled={companyPayForm.isLocked || !isPaymentEditMode}
+                    placeholder="Nama Merchant QRIS"
+                    value={companyPayForm.qrisMerchant}
+                    onChange={(e) =>
+                      setCompanyPayForm({
+                        ...companyPayForm,
+                        qrisMerchant: e.target.value,
+                      })
+                    }
+                    className={inputBaseClass}
+                  />
+                  {!companyPayForm.isLocked && isPaymentEditMode && (
+                    <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) =>
+                          setQrisUploadFile(e.target.files?.[0] || null)
+                        }
+                        className="text-xs"
+                      />
+                      <div className="flex items-center gap-3">
+                        <label className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700">
+                          <input
+                            type="checkbox"
+                            checked={companyPayForm.lockNow}
+                            onChange={(e) =>
+                              setCompanyPayForm({
+                                ...companyPayForm,
+                                lockNow: e.target.checked,
+                              })
+                            }
+                          />
+                          Kunci Rekening &amp; QRIS
+                        </label>
+                        <Button type="submit" size="sm">
+                          Simpan Pembayaran
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </form>
+              </Card>
+            )}
+
+            {/* RUANG CHAT ADMIN (RINGKASAN -> /corporate/chat) */}
+            {(role === "ADMIN_MEMBER" || role === "DEVELOPER") && (
+              <Card padding="lg" className="space-y-4">
+                <div
+                  id="corp-tiket"
+                  className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 scroll-mt-20"
+                >
+                  <div className="space-y-1">
+                    <h2 className="font-heading text-lg font-bold text-zinc-900">
+                      Ruang Chat &amp; Tiket Kendala Member
+                    </h2>
+                    <p className="text-xs text-zinc-600">
+                      Penanganan tiket, catatan internal, prioritas, dan konteks member kini terpusat di Ruang Chat Admin 3-kolom.
+                    </p>
+                    <div className="flex flex-wrap gap-3 pt-1 text-xs">
+                      <span>
+                        Aktif/Terbuka:{" "}
+                        <strong className="text-[#991B1B]">
+                          {
+                            tickets.filter(
+                              (t) =>
+                                t.status !== "RESOLVED" && t.status !== "CLOSED"
+                            ).length
+                          }
+                        </strong>
+                      </span>
+                      <span>
+                        Belum dibaca:{" "}
+                        <strong className="text-[#DC2626]">
+                          {tickets.reduce(
+                            (sum, t) => sum + (t.adminUnreadCount || 0),
+                            0
+                          )}
+                        </strong>
+                      </span>
+                      <span>
+                        Selesai/Ditutup:{" "}
+                        <strong className="text-emerald-700">
+                          {
+                            tickets.filter(
+                              (t) =>
+                                t.status === "RESOLVED" || t.status === "CLOSED"
+                            ).length
+                          }
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                  <Link
+                    href="/corporate/chat"
+                    className="inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-xl bg-[#DC2626] hover:bg-[#991B1B] text-white text-xs font-bold transition shrink-0"
+                  >
+                    Buka Ruang Chat Admin →
+                  </Link>
+                </div>
+              </Card>
+            )}
+
+            {/* AKSES SESUAI PERAN */}
+            <Card padding="lg" className="space-y-3">
+              <div className="flex items-center gap-2 font-heading text-base font-bold text-zinc-900">
+                <Lock className="w-4 h-4 text-[#991B1B]" />
+                <span>Akses sesuai peran</span>
+              </div>
+              <div className="divide-y divide-zinc-100 text-xs">
+                {[
+                  {
+                    r: "COMPANY_MAIN",
+                    desc: "Dashboard eksekutif, sebaran kota, serta dana perusahaan (tanpa kode unik, aktivasi, maupun % developer).",
+                  },
+                  {
+                    r: "ADMIN_MEMBER",
+                    desc: "Akses perusahaan, verifikasi deposit/WD, chat, impersonasi beraudit, freeze, maintenance.",
+                  },
+                  {
+                    r: "CONSULTANT",
+                    desc: "Akses member, riwayat aktivasi dan WD konsultan kapan saja.",
+                  },
+                  {
+                    r: "DEVELOPER",
+                    desc: "Akses admin, riwayat dana lengkap, suspend user/all, audit menyeluruh, pengaturan sistem.",
+                  },
+                  {
+                    r: "MEMBER",
+                    desc: "Deposit, referral, profil, lock rekening, WD, chat, eBook, dan help center.",
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.r}
+                    className="py-2.5 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4"
+                  >
+                    <span className="font-mono font-bold text-[#991B1B] sm:w-36 shrink-0">
+                      {item.r}
+                    </span>
+                    <span className="text-zinc-600">{item.desc}</span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </>
+        )}
+      </div>
+
+      {confirmState && (
+        <ConfirmDialog
+          open={confirmState.open}
+          title={confirmState.title}
+          description={confirmState.description}
+          confirmLabel={confirmState.confirmLabel}
+          variant={confirmState.variant}
+          requireNote={confirmState.requireNote}
+          noteLabel={confirmState.noteLabel}
+          notePlaceholder={confirmState.notePlaceholder}
+          onCancel={() => setConfirmState(null)}
+          onConfirm={confirmState.onConfirm}
+        />
+      )}
+    </AppShell>
+  );
+}

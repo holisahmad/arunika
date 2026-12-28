@@ -1,0 +1,91 @@
+import { cache } from "react";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { BRAND_CONFIG } from "@/config/brand";
+import { LandingParallax } from "@/components/LandingParallax";
+import { RefCookieSetter } from "@/components/RefCookieSetter";
+import { getLandingPublicData, getPublicBaseUrl } from "@/lib/landing-data";
+
+const getReferrerByUsername = cache(async (username: string) => {
+  return prisma.user.findUnique({
+    where: { username: username.toLowerCase() },
+    select: {
+      username: true,
+      fullName: true,
+      waNumber: true,
+      referralCode: true,
+      isSuspended: true,
+    },
+  });
+});
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ username: string }>;
+}): Promise<Metadata> {
+  const { username } = await params;
+  const user = await getReferrerByUsername(username);
+
+  if (!user || user.isSuspended) {
+    return {
+      title: `Undangan Tidak Ditemukan — ${BRAND_CONFIG.name}`,
+    };
+  }
+
+  const baseUrl = getPublicBaseUrl();
+  const title = `Undangan ${user.fullName} (@${user.username}) — ${BRAND_CONFIG.name}`;
+  const description = `Diajak oleh ${user.fullName} (@${user.username}) bergabung di ${BRAND_CONFIG.name}: antrean FIFO 5 slot, 3 tahap transparan, dan perpustakaan eBook komunitas.`;
+
+  return {
+    ...(baseUrl ? { metadataBase: new URL(baseUrl) } : {}),
+    alternates: { canonical: `/r/${user.username}` },
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      locale: "id_ID",
+      siteName: BRAND_CONFIG.name,
+      images: [
+        {
+          url: "/images/hero-parallax.webp",
+          width: 1200,
+          height: 630,
+          alt: title,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: ["/images/hero-parallax.webp"],
+    },
+  };
+}
+
+export default async function MemberReferralLandingPage({
+  params,
+}: {
+  params: Promise<{ username: string }>;
+}) {
+  const { username } = await params;
+  const [user, publicData] = await Promise.all([
+    getReferrerByUsername(username),
+    getLandingPublicData(),
+  ]);
+
+  if (!user || user.isSuspended) {
+    notFound();
+  }
+
+  return (
+    <>
+      <RefCookieSetter referralCode={user.referralCode} />
+      <LandingParallax referrer={user} publicData={publicData} />
+    </>
+  );
+}

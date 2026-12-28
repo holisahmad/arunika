@@ -1,0 +1,118 @@
+import {
+  formatCycleStatusId,
+  getEbookQuotaForStage,
+} from "@/lib/dashboard-helpers";
+
+export { formatCycleStatusId, getEbookQuotaForStage };
+
+export interface DashboardData {
+  user: {
+    id: string;
+    username: string;
+    email: string;
+    fullName: string;
+    waNumber: string;
+    city: string;
+    role: string;
+    referralCode: string;
+    isWdFrozen: boolean;
+    hasPassword?: boolean;
+    hasGoogle?: boolean;
+    termsVersion?: string | null;
+    termsAcceptedAt?: string | null;
+    createdAt?: string;
+    referredBy: {
+      username: string;
+      fullName: string;
+    } | null;
+    referrals: Array<{
+      id: string;
+      username: string;
+      fullName: string;
+      city: string;
+      createdAt: string;
+      cycles: Array<{
+        status: string;
+        currentStage: number;
+      }>;
+    }>;
+  };
+  impersonatorId: string | null;
+  paidReferralCount: number;
+  starterCount: number;
+  wallet: {
+    referralBalance: number;
+    cycleWithdrawableBalance: number;
+    lockedStageBalance: number;
+    consultantBalance: number;
+    totalWithdrawn: number;
+  } | null;
+  activeCycle: {
+    cycleNumber: number;
+    status: string;
+    currentStage: number;
+    stage1RefCount: number;
+    stage2RefCount: number;
+    stage3RefCount: number;
+    slots: Array<{
+      stage: number;
+      queueSeq?: number;
+      qualifiedAt?: string;
+      childrenCount: number;
+      isFull: boolean;
+      childSlots: Array<{
+        id: string;
+        userId: string;
+        qualifiedAt: string;
+        cycle: {
+          status?: string;
+          currentStage?: number;
+          user: {
+            username: string;
+            fullName: string;
+            city: string;
+            isSuspended?: boolean;
+          };
+        };
+      }>;
+    }>;
+  } | null;
+  bankAccount: {
+    bankName: string;
+    accountNumber: string;
+    accountHolderName: string;
+    isLocked: boolean;
+  } | null;
+  deposits: Array<{
+    id: string;
+    cycleNumber?: number;
+    uniqueCode?: number;
+    totalAmount: number;
+    paymentMethod?: string;
+    status: string;
+    rejectReason: string | null;
+    createdAt: string;
+    reviewedAt?: string | null;
+  }>;
+  withdrawals: Array<{
+    id: string;
+    sourceType: string;
+    grossAmount: number;
+    feeAmount: number;
+    netAmount: number;
+    maskedBankLabel?: string;
+    status: string;
+    rejectReason: string | null;
+    createdAt?: string;
+    reviewedAt?: string | null;
+  }>;
+  ledgerEntries?: Array<{
+    id: string;
+    type: string;
+    bucket: string;
+    amount: number;
+    description: string;
+    createdAt: string;
+  }>;
+  ebookCount: number;
+}

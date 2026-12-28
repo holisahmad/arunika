@@ -1,0 +1,230 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getServerSession } from "@/lib/auth";
+import { maskAccountNumber } from "@/lib/dashboard-helpers";
+import { maskBankSnapshot } from "@/lib/deposit-invoice";
+
+export async function GET() {
+  const session = await getServerSession();
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const [
+    user,
+    paidReferralCount,
+    wallet,
+    cycles,
+    bankAccount,
+    deposits,
+    withdrawals,
+    ledgerEntries,
+    ebookCount,
+    starterCount,
+  ] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: session.userId },
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        fullName: true,
+        waNumber: true,
+        city: true,
+        role: true,
+        referralCode: true,
+        isWdFrozen: true,
+        isSuspended: true,
+        passwordHash: true,
+        googleId: true,
+        termsVersion: true,
+        termsAcceptedAt: true,
+        createdAt: true,
+        referredBy: {
+          select: { username: true, fullName: true },
+        },
+        referrals: {
+          orderBy: { createdAt: "desc" },
+          take: 25,
+          select: {
+            id: true,
+            username: true,
+            fullName: true,
+            city: true,
+            createdAt: true,
+            cycles: {
+              orderBy: { cycleNumber: "desc" },
+              take: 1,
+              select: { status: true, currentStage: true },
+            },
+          },
+        },
+      },
+    }),
+    prisma.user.count({
+      where: {
+        referredById: session.userId,
+        cycles: { some: { status: { not: "REGISTERED_UNPAID" } } },
+      },
+    }),
+    prisma.wallet.findUnique({
+      where: { userId: session.userId },
+      select: {
+        referralBalance: true,
+        cycleWithdrawableBalance: true,
+        lockedStageBalance: true,
+        consultantBalance: true,
+        totalWithdrawn: true,
+      },
+    }),
+    prisma.matrixCycle.findMany({
+      where: { userId: session.userId },
+      orderBy: { cycleNumber: "desc" },
+      take: 1,
+      select: {
+        cycleNumber: true,
+        status: true,
+        currentStage: true,
+        stage1RefCount: true,
+        stage2RefCount: true,
+        stage3RefCount: true,
+        slots: {
+          orderBy: { stage: "asc" },
+          select: {
+            stage: true,
+            queueSeq: true,
+            qualifiedAt: true,
+            childrenCount: true,
+            isFull: true,
+            childSlots: {
+              select: {
+                id: true,
+                userId: true,
+                qualifiedAt: true,
+                cycle: {
+                  select: {
+                    status: true,
+                    currentStage: true,
+                    user: {
+                      select: {
+                        username: true,
+                        fullName: true,
+                        city: true,
+                        isSuspended: true,
+                      },
+                    },
+                  },
+                },
+              },
+              orderBy: [{ qualifiedAt: "asc" }, { queueSeq: "asc" }],
+            },
+          },
+        },
+      },
+    }),
+    prisma.bankAccount.findUnique({
+      where: { userId: session.userId },
+      select: {
+        bankName: true,
+        accountNumber: true,
+        accountHolderName: true,
+        isLocked: true,
+      },
+    }),
+    // Select eksplisit kolom deposit yang aman
+    prisma.deposit.findMany({
+      where: { userId: session.userId },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      select: {
+        id: true,
+        cycleNumber: true,
+        uniqueCode: true,
+        totalAmount: true,
+        paymentMethod: true,
+        status: true,
+        rejectReason: true,
+        createdAt: true,
+        reviewedAt: true,
+      },
+    }),
+    // Select eksplisit kolom WD yang aman
+    prisma.withdrawal.findMany({
+      where: { userId: session.userId },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      select: {
+        id: true,
+        sourceType: true,
+        grossAmount: true,
+        feeAmount: true,
+        netAmount: true,
+        bankSnapshotJson: true,
+        status: true,
+        rejectReason: true,
+        createdAt: true,
+        reviewedAt: true,
+      },
+    }),
+    prisma.ledgerTransaction.findMany({
+      where: { userId: session.userId },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: {
+        id: true,
+        type: true,
+        bucket: true,
+        amount: true,
+        description: true,
+        createdAt: true,
+      },
+    }),
+    prisma.userEbookAllocation.count({ where: { userId: session.userId } }),
+    prisma.ebook.count({ where: { isStarter: true, isActive: true } }),
+  ]);
+
+  if (!user || user.isSuspended) {
+    return NextResponse.json(
+      { error: "Akun tidak ditemukan atau sedang disuspend." },
+      { status: 403 }
+    );
+  }
+
+  const { passwordHash, googleId, ...safeUser } = user;
+
+  return NextResponse.json({
+    user: {
+      ...safeUser,
+      hasPassword: Boolean(passwordHash),
+      hasGoogle: Boolean(googleId),
+    },
+    impersonatorId: session.impersonatorId || null,
+    paidReferralCount,
+    starterCount: Math.min(2, starterCount),
+    wallet,
+    activeCycle: cycles[0] || null,
+    bankAccount: bankAccount
+      ? {
+          bankName: bankAccount.bankName,
+          accountNumber: maskAccountNumber(bankAccount.accountNumber),
+          accountHolderName: bankAccount.accountHolderName,
+          isLocked: bankAccount.isLocked,
+        }
+      : null,
+    deposits,
+    withdrawals: withdrawals.map((w) => ({
+      id: w.id,
+      sourceType: w.sourceType,
+      grossAmount: w.grossAmount,
+      feeAmount: w.feeAmount,
+      netAmount: w.netAmount,
+      maskedBankLabel: maskBankSnapshot(w.bankSnapshotJson),
+      status: w.status,
+      rejectReason: w.rejectReason,
+      createdAt: w.createdAt,
+      reviewedAt: w.reviewedAt,
+    })),
+    ledgerEntries,
+    ebookCount,
+  });
+}

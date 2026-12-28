@@ -1,0 +1,142 @@
+import { NextResponse } from "next/server";
+import { UserRole } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { requireRole } from "@/lib/auth";
+import { sanitizeSettingsForRole } from "@/lib/corporate-helpers";
+
+export async function GET() {
+  const auth = await requireRole([
+    UserRole.COMPANY_MAIN,
+    UserRole.ADMIN_MEMBER,
+    UserRole.CONSULTANT,
+    UserRole.DEVELOPER,
+  ]);
+  if ("error" in auth) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
+  const role = auth.session.role;
+
+  // Konsultan: riwayat dana aktivasi Rp 50.000 + saldo konsultan
+  if (role === UserRole.CONSULTANT) {
+    const [wallet, activationLedger] = await Promise.all([
+      prisma.wallet.findUnique({ where: { userId: auth.session.userId } }),
+      prisma.ledgerTransaction.findMany({
+        where: { userId: auth.session.userId, bucket: "CONSULTANT_BALANCE" },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+      }),
+    ]);
+    return NextResponse.json({
+      role,
+      consultantBalance: wallet?.consultantBalance ?? 0,
+      totalWithdrawn: wallet?.totalWithdrawn ?? 0,
+      activationLedger,
+    });
+  }
+
+  const [
+    totalMembers,
+    activeStageCounts,
+    approvedDepositsAgg,
+    wdPendingAgg,
+    wdApprovedAgg,
+    cityBreakdown,
+    settings,
+  ] = await Promise.all([
+    prisma.user.count({ where: { role: UserRole.MEMBER } }),
+    prisma.matrixCycle.groupBy({
+      by: ["status"],
+      _count: { _all: true },
+    }),
+    prisma.deposit.aggregate({
+      where: { status: "APPROVED" },
+      _sum: { baseAmount: true, activationFee: true, uniqueCode: true },
+      _count: { _all: true },
+    }),
+    prisma.withdrawal.aggregate({
+      where: { status: "PENDING" },
+      _sum: { grossAmount: true },
+      _count: { _all: true },
+    }),
+    prisma.withdrawal.aggregate({
+      where: { status: "APPROVED" },
+      _sum: { grossAmount: true, netAmount: true, feeAmount: true },
+      _count: { _all: true },
+    }),
+    prisma.user.groupBy({
+      by: ["city"],
+      where: { role: UserRole.MEMBER },
+      _count: { _all: true },
+      orderBy: { _count: { city: "desc" } },
+      take: 20,
+    }),
+    prisma.systemSetting.findMany(),
+  ]);
+
+  const totalCompanyGrossInflow = approvedDepositsAgg._sum.baseAmount ?? 0;
+  const totalWdApproved = wdApprovedAgg._sum.grossAmount ?? 0;
+  const totalWdAdminFee = wdApprovedAgg._sum.feeAmount ?? 0;
+  const wdCompanySharePct = Number(
+    settings.find((s) => s.key === "WD_COMPANY_SHARE_PERCENT")?.value ?? 80
+  );
+  const companyWdFeeIncome = Math.round(
+    (totalWdAdminFee * wdCompanySharePct) / 100
+  );
+  const developerWdFeeIncome = totalWdAdminFee - companyWdFeeIncome;
+  const netCompanyRemaining = Math.max(
+    0,
+    totalCompanyGrossInflow + companyWdFeeIncome - totalWdApproved
+  );
+
+  // ATURAN WAJIB: COMPANY_MAIN tidak boleh menerima activationFee, uniqueCode, atau rincian developerFee!
+  const basePayload = {
+    role,
+    totalMembers,
+    approvedDepositCount: approvedDepositsAgg._count._all,
+    cycleStatusBreakdown: activeStageCounts.map((s) => ({
+      status: s.status,
+      count: s._count._all,
+    })),
+    totalCompanyInflow: totalCompanyGrossInflow,
+    companyWdFeeIncome,
+    totalWdRequested: wdPendingAgg._sum.grossAmount ?? 0,
+    pendingWdCount: wdPendingAgg._count._all,
+    totalWdApproved,
+    netCompanyRemaining,
+    cityBreakdown: cityBreakdown.map((c) => ({
+      city: c.city,
+      count: c._count._all,
+    })),
+  };
+
+  if (role === UserRole.COMPANY_MAIN) {
+    return NextResponse.json(basePayload);
+  }
+
+  // ADMIN_MEMBER & DEVELOPER
+  const recentAuditLogs =
+    role === UserRole.DEVELOPER
+      ? await prisma.auditLog.findMany({
+          orderBy: { createdAt: "desc" },
+          take: 50,
+          include: { actor: { select: { username: true, role: true } } },
+        })
+      : [];
+
+  return NextResponse.json({
+    ...basePayload,
+    settings: sanitizeSettingsForRole(role, settings),
+    ...(role === UserRole.DEVELOPER
+      ? {
+          developerMetrics: {
+            totalActivationFee: approvedDepositsAgg._sum.activationFee ?? 0,
+            totalUniqueCode: approvedDepositsAgg._sum.uniqueCode ?? 0,
+            developerWdFeeIncome,
+            wdDeveloperSharePercent: 100 - wdCompanySharePct,
+          },
+          recentAuditLogs,
+        }
+      : {}),
+  });
+}

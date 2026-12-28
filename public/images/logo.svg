@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="redGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EF4444"/>
+      <stop offset="55%" stop-color="#DC2626"/>
+      <stop offset="100%" stop-color="#7F1D1D"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="120" y1="80" x2="380" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#redGrad)"/>
+  <rect x="20" y="20" width="472" height="472" rx="100" stroke="url(#shine)" stroke-width="4"/>
+  <!-- 5-Node Network Pentagon + Rising Core -->
+  <path d="M256 108L392 206L340 366H172L120 206L256 108Z" stroke="#FFFFFF" stroke-width="20" stroke-linejoin="round" fill="none" opacity="0.92"/>
+  <path d="M256 168L318 286H194L256 168Z" fill="#FFFFFF" opacity="0.96"/>
+  <circle cx="256" cy="108" r="22" fill="#FFFFFF"/>
+  <circle cx="392" cy="206" r="20" fill="#FEE2E2"/>
+  <circle cx="340" cy="366" r="20" fill="#FEE2E2"/>
+  <circle cx="172" cy="366" r="20" fill="#FEE2E2"/>
+  <circle cx="120" cy="206" r="20" fill="#FEE2E2"/>
+</svg>
