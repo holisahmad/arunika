@@ -1,34 +1,116 @@
-# `[SYSTEM_NAME]` — Platform Komunitas Jaringan 3-Tahap
+# ARUNIKA — Platform Komunitas Jaringan 3-Tahap
 
-> **Status Proyek:** Tahap 0 (Perencanaan & Spesifikasi Korporat `.md` Selesai)
-> **Arsitektur:** Next.js App Router + React 19 + TypeScript + Prisma ORM + PostgreSQL 17 + Tailwind CSS
-
----
-
-## Opsi Nama Sistem (Dapat Diubah Terpusat)
-
-Nama sistem dirancang untuk dikonfigurasi melalui satu sumber (`APP_NAME` di `.env` & `src/config/brand.ts`) sehingga Anda dapat mengubahnya kapan saja tanpa merombak kode. Berikut opsi nama yang selaras dengan **identitas warna dasar merah, komunitas kuat, dan sistem 3-tahap / 5-simpul**:
-
-| Opsi | Nama | Nuansa & Makna | Cocok Untuk |
-|---|---|---|---|
-| **1** | **ARUNIKA** | Cahaya fajar merah keemasan; melambangkan awal baru & pertumbuhan berkelanjutan | Nuansa elegan, lokal-modern, hangat namun tegas (sesuai nama folder saat ini) |
-| **2** | **RAKSA5** / **RAKSA** | Penjaga / pelindung yang kokoh; angka 5 melambangkan 5 simpul jaringan | Nuansa aman, protektif, korporat finansial |
-| **3** | **RUBY5** / **RUBINET** | Merah batu delima (Ruby) + jaringan 5 pilar | Nuansa premium, modern, *eye-catching* |
-| **4** | **KARSA** | Kehendak kuat & daya gerak komunitas | Nuansa komunitas mandiri & edukasi (eBook) |
-| **5** | **MERAH5** / **SANGKALA** | Identitas merah yang berani & struktur 3 fase waktu | Nuansa lokal kuat, mudah diingat |
+> **Repositori:** https://github.com/holisahmad/arunika  
+> **Status Proyek:** Fase 1–7 + Fase Akhir Verifikasi Selesai & Di-Accept All (`typecheck` lolos, `npm test` **43/43** lolos, `npm run build` lolos 34 routes)  
+> **Arsitektur:** Next.js 15 (App Router) · React 19 · TypeScript · Prisma ORM · PostgreSQL 17 · Tailwind CSS
 
 ---
 
-## Indeks Dokumentasi Korporat
+## Ringkasan Arsitektur, Role, & Aturan Bisnis
 
-1. [ketentuansistem.md](file:///d:/project-code/www/arunika/docs/ketentuansistem.md) — Ketentuan bisnis awal dari pemilik proyek
-2. [01-PRD-REQUIREMENTS.md](file:///d:/project-code/www/arunika/docs/01-PRD-REQUIREMENTS.md) — Product Requirements Document & RBAC 5 Role
-3. [02-BUSINESS-LOGIC-ENGINE.md](file:///d:/project-code/www/arunika/docs/02-BUSINESS-LOGIC-ENGINE.md) — Algoritma Matematis FIFO 5-Slot, Lock/Unlock, WD 10% & Auto-Reset
-4. [03-DATABASE-SCHEMA.md](file:///d:/project-code/www/arunika/docs/03-DATABASE-SCHEMA.md) — Desain Database PostgreSQL 17 & Strategi Pooling Ringan
-5. [04-SECURITY-AND-ANTIDDOS.md](file:///d:/project-code/www/arunika/docs/04-SECURITY-AND-ANTIDDOS.md) — Keamanan Berlapis, Bank Lock, Anti-DDoS & eBook Non-Downloadable
-6. [05-UI-UX-AND-ASSETS.md](file:///d:/project-code/www/arunika/docs/05-UI-UX-AND-ASSETS.md) — Desain Mobile-First Android-Like (Merah), Parallax, WebP & Aset
-7. [06-TEST-PLAN-AND-QA.md](file:///d:/project-code/www/arunika/docs/06-TEST-PLAN-AND-QA.md) — Rencana Pengujian Otomatis & QA
-8. [ROADMAP.md](file:///d:/project-code/www/arunika/ROADMAP.md) — Peta Jalan Implementasi Bertahap
-9. [DECISIONS_LOG.md](file:///d:/project-code/www/arunika/DECISIONS_LOG.md) — Catatan Keputusan Arsitektur (ADR)
-10. [PROJECT_STATUS.md](file:///d:/project-code/www/arunika/PROJECT_STATUS.md) — Pelacak Progres Proyek
-11. [AGENTS.md](file:///d:/project-code/www/arunika/AGENTS.md) — Panduan Standar Engineering & AI Skills
+1. **Sistem Jaringan FIFO 3-Tahap (5-Simpul)**
+   - Penempatan slot pada pohon jaringan mengikuti urutan waktu konfirmasi pembayaran (**FIFO global**), maksimal 5 child per parent, tanpa slot ganda.
+   - **Deposit Awal / Re-aktivasi**: Rp500.000 (pendaftaran) + Rp50.000 (aktivasi) + kode unik 3 digit (`100–999`) yang diterbitkan server secara stabil per siklus.
+   - **Bonus Referral Langsung**: Rp100.000 per referral langsung yang membayar Tahap 1 (dapat ditarik kapan saja; tidak otomatis mengisi slot FIFO).
+   - **Penarikan Dana (WD) & Biaya 10%**: Biaya admin 10% dipotong dari pengajuan gross, dibagi antara Perusahaan & Developer (default 80% / 20%, tersinkron `= 100%`). Minimum WD member Rp10.000 dan Konsultan Rp50.000. Rekening tujuan wajib dikunci (**Bank Lock**) sebelum WD.
+
+2. **5 Role RBAC Server-Side**
+   - `COMPANY_MAIN`: Dashboard eksekutif, pemasukan perusahaan (komponen Rp500.000), ringkasan WD, sebaran kota; tidak melihat kode unik, biaya aktivasi, atau metrik/persen developer.
+   - `ADMIN_MEMBER`: Visibilitas operasional + verifikasi deposit/WD, ruang chat admin, impersonate beraudit, kontrol freeze/maintenance, kelola eBook, dan buka kunci rekening dengan verifikasi ketat.
+   - `CONSULTANT`: Akses member + saldo & riwayat dana aktivasi Rp50.000 (minimum WD Rp50.000).
+   - `DEVELOPER`: Super admin, metrik developer lengkap, audit log, suspend user/member, dan pengaturan sistem inti.
+   - `MEMBER`: Dashboard, jaringan FIFO, deposit, dompet & WD, profil/keamanan/Bank Lock, perpustakaan eBook, dan pusat bantuan.
+
+3. **Modul Utama yang Sudah Terimplementasi**
+   - **Publik & Auth (Fase 1)**: Landing & `/r/[username]` dengan statistik jujur & eBook starter dinamis, `/login`, `/register` (normalisasi WA `628...`, cek username, validasi referral), Google OAuth dengan alur lengkapi profil, `/ketentuan` versi `2026-12-01`, JWT *fail-closed* di production, dan invalidasi sesi `sessionVersion`.
+   - **Dashboard & Jaringan (Fase 2)**: Payload ringkas ter-masking, 8 status siklus `CycleStatus`, notifikasi deterministik tanpa bocor catatan internal/tiket `CLOSED`, `LiveActivityToast` khusus member.
+   - **Deposit & Dompet/WD (Fase 3)**: Tagihan kode unik server (`/api/deposits/invoice`), anti-race `FOR UPDATE`, bukti WebP privat, penegakan Bank Lock & hold atomik `WD_HOLD`, ledger mutasi asli dari `LedgerTransaction`.
+   - **Profil, Keamanan, & Lock Rekening (Fase 4)**: `PATCH /api/profile` (kota & WA ternormalisasi), buat/ubah password dengan invalidasi sesi perangkat lain, blokir aksi sensitif saat impersonate, validasi bank/e-wallet Indonesia + row lock transaksi.
+   - **Perpustakaan eBook & Reader (Fase 5)**: 2 eBook Starter gratis 30 hari untuk akun non-aktif, kuota fase 20/30/50 permanen setelah aktif/reset, halaman reader full-page WebP ber-watermark korporat + overlay `@username`, jalur PDF stream ditutup (`403`) untuk member, kelola & ranking admin di `/corporate/ebooks`.
+   - **Help & Ruang Chat Admin (Fase 6)**: Satu workflow tiket terpadu (`/help`), otorisasi lampiran chat per tiket non-internal, dan ruang chat admin 3-kolom di `/corporate/chat` (inbox, percakapan + catatan internal + template cepat + shortcut keyboard, konteks member tersamar).
+   - **Panel Korporat (Fase 7)**: Pemisahan payload/settings per role, anti-race review deposit/WD, direktori member tersamar dengan cursor pagination, kontrol freeze/suspend/unlock beraudit.
+
+---
+
+## Cara Setup Lokal
+
+### Prasyarat
+- Node.js 20+ dan npm
+- PostgreSQL 17 (atau sesuaikan `DATABASE_URL` & `DIRECT_DATABASE_URL` di `.env`)
+
+### Langkah Setup
+1. **Clone & install dependency**
+   ```bash
+   git clone https://github.com/holisahmad/arunika.git
+   cd arunika
+   npm install
+   ```
+2. **Konfigurasi Environment Variable**
+   Salin `.env.example` menjadi `.env` lalu isi nilainya (jangan pernah commit `.env`):
+   - `DATABASE_URL` & `DIRECT_DATABASE_URL`: koneksi PostgreSQL lokal/target.
+   - `JWT_SECRET`: string acak minimal 32 karakter (64+ karakter sangat disarankan; wajib di production).
+   - `NEXT_PUBLIC_APP_NAME`: nama aplikasi terpusat (default `ARUNIKA`).
+   - `NEXT_PUBLIC_APP_TAGLINE`: tagline aplikasi.
+   - `NEXT_PUBLIC_APP_URL`: URL asal aplikasi (mis. `http://localhost:3000` di lokal atau URL domain produksi untuk metadata OG).
+   - `NEXT_PUBLIC_GOOGLE_CLIENT_ID`: *(opsional)* Google OAuth Client ID jika mengaktifkan tombol Masuk dengan Google.
+3. **Database Lokal & Skema Prisma**
+   ```bash
+   npm run db:start   # jika memakai cluster lokal .postgres_data di Windows
+   npx prisma db push
+   npx prisma generate
+   ```
+4. **Seed & Simulasi Lokal (Password via Environment Variable)**
+   Skrip lokal tidak menyimpan password hardcoded. Set environment variable sebelum menjalankan skrip:
+   - `SEED_DEFAULT_PASSWORD` untuk `node scripts/seed.mjs` (akun awal lokal).
+   - `SIM_MEMBER_PASSWORD` untuk `node scripts/simulate-operations.mjs`.
+   - `TEST_MEMBER_PASSWORD` dan `TEST_CORP_PASSWORD` untuk `node scripts/test-e2e-blackbox.mjs`.
+5. **Jalankan Pengembangan / Verifikasi**
+   ```bash
+   npm run dev        # development server
+   npm run typecheck  # tsc --noEmit
+   npm test           # 43/43 unit & integration tests
+   npm run build      # production build
+   ```
+
+---
+
+## Aset Besar & Storage yang Di-Ignore Git
+
+Folder berikut sengaja di-ignore di `.gitignore` agar repositori tetap ringan dan aman dari kebocoran data pengguna/hak cipta:
+- `.env`, `.env.*` (selain `.env.example`), serta file kunci/sertifikat.
+- `node_modules/`, `.next/`, `out/`, `build/`, `.vercel/`, dan log.
+- `.postgres_data/`, file dump/database lokal (`*.db`, `*.sqlite`, `*.sql`).
+- `storage/` (upload bukti deposit, lampiran chat, QRIS, PDF mentah, dan halaman WebP eBook hasil generate).
+- `docs/ebook/` (PDF & cover sumber) dan `docs/mockup/` (gambar desain referensi) serta arsip `.zip`.
+
+**Cara menyiapkan aset eBook secara terpisah di lingkungan baru:**
+- Letakkan PDF dan cover sumber ke folder lokal `docs/ebook/` (atau unggah langsung satu per satu lewat halaman admin `/corporate/ebooks` setelah login sebagai `ADMIN_MEMBER` / `DEVELOPER`).
+- Jika mengimpor secara batch dari `docs/ebook/`:
+  ```bash
+  npm run ebooks:import
+  npm run ebooks:generate-pages
+  ```
+
+---
+
+## Ceklis Sebelum Deploy & Hal Belum Terverifikasi
+
+1. **Pemeriksaan Visual Browser Langsung (`414px` & `1440px`)**: Belum dijalankan langsung di browser untuk seluruh halaman dan setiap role (`COMPANY_MAIN`, `ADMIN_MEMBER`, `CONSULTANT`, `DEVELOPER`, `MEMBER`). Wajib dicek manual sebelum rilis.
+2. **Google OAuth Live di Domain Produksi**: Validasi klaim token (`aud`, `iss`, `exp`, `email_verified`) sudah lolos unit test, namun login Google end-to-end dengan token asli di domain produksi belum diuji.
+3. **Lupa Password (Email/OTP)**: Jalur lupa password saat ini mengarah ke `/help?q=keamanan` (bantuan Admin); belum ada integrasi SMTP/OTP mandiri.
+4. **Reservasi Kode Unik Multi-Instance**: Reservasi kode unik deposit menggunakan cache in-memory Node (TTL 6 jam); aman untuk single-instance, perlu Redis/tabel DB bila dijalankan di arsitektur multi-instance/serverless.
+5. **Katalog Starter Aktif (1–2 Judul)**: Pastikan minimal 1–2 eBook berstatus aktif dan ditandai `Starter` di `/corporate/ebooks` karena `GET /api/ebooks` bersifat read-only.
+6. **Akun & Konfigurasi Produksi**: Buat akun admin/perusahaan/developer produksi yang baru (jangan memakai akun uji/seed lokal), set `JWT_SECRET` kuat, dan atur rekening bank serta QRIS resmi perusahaan di `/corporate` (karena fallback hardcoded sudah dihapus).
+
+---
+
+## Indeks Dokumentasi Teknis
+
+1. [PROJECT_STATUS.md](file:///d:/project-code/www/arunika/PROJECT_STATUS.md) — Status seluruh fase proyek & hasil verifikasi
+2. [docs/ARUNIKA-STATUS-VERIFIKASI.md](file:///d:/project-code/www/arunika/docs/ARUNIKA-STATUS-VERIFIKASI.md) — Catatan verifikasi akhir & kesiapan pra-deploy
+3. [docs/EBOOK-IDM-ANALYSIS.md](file:///d:/project-code/www/arunika/docs/EBOOK-IDM-ANALYSIS.md) — Arsitektur konversi WebP watermark korporat & operasional eBook
+4. [docs/01-PRD-REQUIREMENTS.md](file:///d:/project-code/www/arunika/docs/01-PRD-REQUIREMENTS.md) — PRD & RBAC 5 Role
+5. [docs/02-BUSINESS-LOGIC-ENGINE.md](file:///d:/project-code/www/arunika/docs/02-BUSINESS-LOGIC-ENGINE.md) — Aturan matematis FIFO 5-slot, WD 10%, & Auto-Reset
+6. [docs/03-DATABASE-SCHEMA.md](file:///d:/project-code/www/arunika/docs/03-DATABASE-SCHEMA.md) — Desain skema PostgreSQL
+7. [docs/04-SECURITY-AND-ANTIDDOS.md](file:///d:/project-code/www/arunika/docs/04-SECURITY-AND-ANTIDDOS.md) — Standar keamanan berlapis
+8. [AGENTS.md](file:///d:/project-code/www/arunika/AGENTS.md) — Pedoman engineering wajib
