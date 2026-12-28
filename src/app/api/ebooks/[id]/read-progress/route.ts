@@ -19,7 +19,7 @@ export async function POST(
 ) {
   const session = await getServerSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
   // Admin, developer, atau sesi impersonate tidak dihitung ke statistik pembaca member
@@ -41,7 +41,7 @@ export async function POST(
   }
 
   if (!ebook.isActive) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    return NextResponse.json({ error: "Anda tidak memiliki izin untuk mengakses data ini." }, { status: 403 });
   }
 
   const accessCtx = await getUserEbookAccessContext(session.userId);
@@ -51,11 +51,11 @@ export async function POST(
       select: { id: true },
     });
     if (!alloc) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      return NextResponse.json({ error: "Anda tidak memiliki izin untuk mengakses data ini." }, { status: 403 });
     }
   } else {
     if (!ebook.isStarter || !accessCtx.isStarterActive) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      return NextResponse.json({ error: "Anda tidak memiliki izin untuk mengakses data ini." }, { status: 403 });
     }
   }
 

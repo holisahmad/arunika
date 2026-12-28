@@ -9,7 +9,7 @@ import {
 export async function GET() {
   const session = await getServerSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
   const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -39,7 +39,7 @@ export async function GET() {
   ]);
 
   if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
   const eligibility = isDepositEligible({

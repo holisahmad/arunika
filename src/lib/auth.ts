@@ -141,10 +141,16 @@ export async function requireRole(
 ): Promise<{ session: SessionPayload } | { error: string; status: number }> {
   const session = await getServerSession();
   if (!session) {
-    return { error: "Unauthorized: silakan login terlebih dahulu.", status: 401 };
+    return {
+      error: "Sesi login tidak ditemukan atau telah berakhir. Silakan masuk kembali.",
+      status: 401,
+    };
   }
   if (!allowedRoles.includes(session.role)) {
-    return { error: "Forbidden: Anda tidak memiliki akses ke modul ini.", status: 403 };
+    return {
+      error: "Anda tidak memiliki izin untuk mengakses modul ini.",
+      status: 403,
+    };
   }
   return { session };
 }

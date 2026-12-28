@@ -16,6 +16,7 @@ import {
   getTicketStatusLabel,
   TicketCategoryValue,
 } from "@/lib/ticket-helpers";
+import { normalizeUserErrorMessage } from "@/lib/error-messages";
 
 const FAQ_CATEGORIES = [
   {
@@ -309,7 +310,12 @@ export default function HelpCenterPage() {
         });
         const td = await tRes.json();
         if (!tRes.ok) {
-          setChatErr(td.error || "Gagal membuat tiket.");
+          setChatErr(
+            normalizeUserErrorMessage(
+              td.error,
+              "Gagal membuat tiket bantuan. Periksa isi pesan dan lampiran lalu coba lagi."
+            )
+          );
           return;
         }
         setChatInput("");
@@ -328,7 +334,12 @@ export default function HelpCenterPage() {
       const res = await fetch("/api/chat", { method: "POST", body: fd });
       const d = await res.json();
       if (!res.ok) {
-        setChatErr(d.error || "Gagal mengirim pesan.");
+        setChatErr(
+          normalizeUserErrorMessage(
+            d.error,
+            "Gagal mengirim pesan bantuan. Periksa koneksi lalu coba lagi."
+          )
+        );
         return;
       }
       setChatInput("");

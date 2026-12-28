@@ -13,17 +13,17 @@ export async function GET(
 ) {
   const session = await getServerSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
   const { file } = await context.params;
   if (!file || file.includes("/") || file.includes("\\") || file.includes("..")) {
-    return NextResponse.json({ error: "Invalid path" }, { status: 400 });
+    return NextResponse.json({ error: "Lokasi berkas tidak valid." }, { status: 400 });
   }
 
   const safeName = path.basename(file);
   if (!/^proof-[a-zA-Z0-9_-]+\.webp$/.test(safeName)) {
-    return NextResponse.json({ error: "Invalid file name" }, { status: 400 });
+    return NextResponse.json({ error: "Nama berkas tidak valid." }, { status: 400 });
   }
 
   const isAdmin =
@@ -39,13 +39,13 @@ export async function GET(
       select: { id: true },
     });
     if (!owner) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      return NextResponse.json({ error: "Anda tidak memiliki izin untuk mengakses data ini." }, { status: 403 });
     }
   }
 
   const fullPath = path.resolve(PROOF_DIR, safeName);
   if (!fullPath.startsWith(PROOF_DIR + path.sep) || !fs.existsSync(fullPath)) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json({ error: "Data atau berkas tidak ditemukan." }, { status: 404 });
   }
 
   const data = fs.readFileSync(fullPath);

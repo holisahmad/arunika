@@ -60,7 +60,7 @@ const patchTicketSchema = z.object({
 export async function GET(request: Request) {
   const session = await getServerSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
   const isAdmin =
@@ -238,7 +238,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const session = await getServerSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
   if (session.impersonatorId) {

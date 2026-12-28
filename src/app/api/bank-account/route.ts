@@ -18,7 +18,7 @@ const bankSchema = z.object({
 export async function GET() {
   const session = await getServerSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
   const bankAccount = await prisma.bankAccount.findUnique({
@@ -48,7 +48,7 @@ export async function GET() {
 export async function PUT(request: Request) {
   const session = await getServerSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
   if (session.impersonatorId) {

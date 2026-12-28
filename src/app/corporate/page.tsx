@@ -32,6 +32,10 @@ import {
   type CriticalImpactDetails,
   type GlobalFreezeKey,
 } from "@/lib/critical-controls";
+import {
+  normalizeUserErrorMessage,
+  SETTING_KEY_LABELS,
+} from "@/lib/error-messages";
 
 const rp = (n: number) => `Rp${Math.round(n).toLocaleString("id-ID")}`;
 
@@ -258,6 +262,11 @@ export default function CorporatePortalPage() {
     id: string,
     action: "APPROVED" | "REJECTED"
   ) {
+    const targetDep = deposits.find((item) => item.id === id);
+    const depLabel = targetDep
+      ? `@${targetDep.user.username} (${rp(targetDep.totalAmount)})`
+      : "member ini";
+
     if (action === "REJECTED") {
       setConfirmState({
         open: true,
@@ -276,9 +285,14 @@ export default function CorporatePortalPage() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ action: "REJECTED", rejectReason: reason }),
           });
-          const d = await res.json();
+          const d = (await res.json().catch(() => ({}))) as { error?: string };
           notify(
-            res.ok ? "Deposit ditolak." : d.error,
+            res.ok
+              ? `Deposit ${depLabel} ditolak dan alasan penolakan dikirim ke member.`
+              : normalizeUserErrorMessage(
+                  d.error,
+                  `Gagal menolak deposit ${depLabel}. Muat ulang antrean lalu coba lagi.`
+                ),
             res.ok ? "success" : "error"
           );
           void refreshQueues();
@@ -291,7 +305,7 @@ export default function CorporatePortalPage() {
       open: true,
       title: "Setujui Deposit & Aktifkan Slot",
       description:
-        "Dana akan langsung didistribusikan ke antrean FIFO Tahap 1, bonus referral, dan konsultan.",
+        "Dana akan langsung didistribikan ke antrean FIFO Tahap 1, bonus referral, dan konsultan.",
       confirmLabel: "Setujui",
       variant: "primary",
       onConfirm: async () => {
@@ -301,9 +315,14 @@ export default function CorporatePortalPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "APPROVED" }),
         });
-        const d = await res.json();
+        const d = (await res.json().catch(() => ({}))) as { error?: string };
         notify(
-          res.ok ? "Deposit disetujui & slot aktif!" : d.error,
+          res.ok
+            ? `Deposit ${depLabel} disetujui dan slot Tahap 1 diaktifkan.`
+            : normalizeUserErrorMessage(
+                d.error,
+                `Gagal menyetujui deposit ${depLabel}. Muat ulang antrean lalu coba lagi.`
+              ),
           res.ok ? "success" : "error"
         );
         void refreshQueues();
@@ -312,6 +331,9 @@ export default function CorporatePortalPage() {
   }
 
   async function handleReviewWd(id: string, action: "APPROVED" | "REJECTED") {
+    const targetWd = withdrawals.find((item) => item.id === id);
+    const wdLabel = targetWd ? `@${targetWd.user.username}` : "member ini";
+
     if (action === "REJECTED") {
       setConfirmState({
         open: true,
@@ -330,9 +352,14 @@ export default function CorporatePortalPage() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ action: "REJECTED", rejectReason: reason }),
           });
-          const d = await res.json();
+          const d = (await res.json().catch(() => ({}))) as { error?: string };
           notify(
-            res.ok ? "WD ditolak & saldo dikembalikan." : d.error,
+            res.ok
+              ? `Penarikan dana ${wdLabel}${targetWd ? ` (${rp(targetWd.grossAmount)})` : ""} ditolak dan saldo dikembalikan utuh.`
+              : normalizeUserErrorMessage(
+                  d.error,
+                  `Gagal menolak penarikan dana ${wdLabel}. Muat ulang antrean lalu coba lagi.`
+                ),
             res.ok ? "success" : "error"
           );
           void refreshQueues();
@@ -355,8 +382,16 @@ export default function CorporatePortalPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "APPROVED" }),
         });
-        const d = await res.json();
-        notify(res.ok ? "WD disetujui!" : d.error, res.ok ? "success" : "error");
+        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        notify(
+          res.ok
+            ? `Penarikan dana ${wdLabel}${targetWd ? ` (bersih ${rp(targetWd.netAmount)})` : ""} berhasil disetujui.`
+            : normalizeUserErrorMessage(
+                d.error,
+                `Gagal menyetujui penarikan dana ${wdLabel}. Muat ulang antrean lalu coba lagi.`
+              ),
+          res.ok ? "success" : "error"
+        );
         void refreshQueues();
       },
     });
@@ -386,7 +421,10 @@ export default function CorporatePortalPage() {
       const d = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         notify(
-          d.error || "Gagal memperbarui kontrol kritikal. Status sebelumnya tetap berlaku.",
+          normalizeUserErrorMessage(
+            d.error,
+            "Gagal memperbarui kontrol kritikal. Status sebelumnya tetap berlaku."
+          ),
           "error"
         );
         return false;
@@ -519,11 +557,11 @@ export default function CorporatePortalPage() {
     COMPANY_MAIN:
       "Dashboard eksekutif, sebaran kota, serta dana perusahaan.",
     ADMIN_MEMBER:
-      "Verifikasi deposit/WD, chat, impersonasi beraudit, freeze, dan maintenance.",
+      "Verifikasi deposit dan penarikan dana, layanan chat, pembekuan darurat, dan pemeliharaan sistem.",
     CONSULTANT:
       "Akses saldo & riwayat dana aktivasi serta WD konsultan kapan saja.",
     DEVELOPER:
-      "Akses penuh operasional, metrik developer, suspend, dan pengaturan sistem.",
+      "Akses penuh operasional, metrik pengembang, penangguhan akun, dan pengaturan sistem.",
   };
 
   return (
@@ -1733,7 +1771,7 @@ export default function CorporatePortalPage() {
                     <p className="text-xs text-zinc-500 leading-relaxed">
                       Unggah PDF beserta cover gambar melalui halaman khusus
                       admin. Judul &amp; sinopsis dibuat otomatis dan dapat
-                      diedit, lalu halaman dikonversi otomatis di background ke
+                      diedit, lalu halaman dikonversi otomatis oleh sistem ke
                       WebP ber-watermark korporat.
                     </p>
                   </div>
@@ -1811,9 +1849,16 @@ export default function CorporatePortalPage() {
                             }),
                           });
                           if (!r.ok) {
-                            const d = await r.json().catch(() => ({}));
+                            const d = (await r.json().catch(() => ({}))) as {
+                              error?: string;
+                            };
+                            const settingLabel =
+                              SETTING_KEY_LABELS[key] || "pengaturan sistem";
                             notify(
-                              d.error || `Gagal menyimpan ${key}.`,
+                              normalizeUserErrorMessage(
+                                d.error,
+                                `Gagal menyimpan ${settingLabel}. Periksa nilai lalu coba lagi.`
+                              ),
                               "error"
                             );
                             return;
@@ -2155,7 +2200,7 @@ export default function CorporatePortalPage() {
                   },
                   {
                     r: "ADMIN_MEMBER",
-                    desc: "Akses perusahaan, verifikasi deposit/WD, chat, impersonasi beraudit, freeze, maintenance.",
+                    desc: "Akses perusahaan, verifikasi deposit dan penarikan dana, chat, layanan admin, pembekuan darurat, dan pemeliharaan sistem.",
                   },
                   {
                     r: "CONSULTANT",
@@ -2163,7 +2208,7 @@ export default function CorporatePortalPage() {
                   },
                   {
                     r: "DEVELOPER",
-                    desc: "Akses admin, riwayat dana lengkap, suspend user/all, audit menyeluruh, pengaturan sistem.",
+                    desc: "Akses admin, riwayat dana lengkap, penangguhan akun, audit menyeluruh, dan pengaturan sistem.",
                   },
                   {
                     r: "MEMBER",

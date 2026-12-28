@@ -11,14 +11,14 @@ export async function GET(
 ) {
   const session = await getServerSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
   const { file } = await context.params;
   const safeName = path.basename(file);
   const fullPath = path.join(QRIS_DIR, safeName);
   if (!fs.existsSync(fullPath)) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json({ error: "Data atau berkas tidak ditemukan." }, { status: 404 });
   }
 
   const data = fs.readFileSync(fullPath);

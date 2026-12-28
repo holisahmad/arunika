@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useEffect, useRef, useState } from "react
 import { useRouter, useSearchParams } from "next/navigation";
 import { AppShell, AppSection } from "@/components/AppShell";
 import { ActionToast } from "@/components/ActionToast";
+import { normalizeUserErrorMessage } from "@/lib/error-messages";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { SkeletonCard } from "@/components/ui/SkeletonCard";
@@ -81,7 +82,7 @@ function MemberDashboardInner() {
         const errJson = await res.json().catch(() => null);
         setLoadError(
           errJson?.error ||
-            "Akun Anda sedang dinonaktifkan atau disuspend. Hubungi Admin melalui Pusat Bantuan."
+            "Akun Anda sedang ditangguhkan sementara. Hubungi Admin melalui Pusat Bantuan."
         );
         return;
       }
@@ -194,9 +195,14 @@ function MemberDashboardInner() {
     fd.append("uniqueCode", String(depositInvoice.uniqueCode));
     fd.append("paymentMethod", method);
     const res = await fetch("/api/deposits", { method: "POST", body: fd });
-    const d = await res.json();
+    const d = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) {
-      setErr(d.error || "Gagal mengirim bukti deposit.");
+      setErr(
+        normalizeUserErrorMessage(
+          d.error,
+          "Gagal mengirim bukti deposit. Periksa ukuran/format gambar lalu coba lagi."
+        )
+      );
       return false;
     }
     setMsg("Bukti deposit berhasil dikirim! Menunggu verifikasi Admin.");
@@ -221,7 +227,10 @@ function MemberDashboardInner() {
     });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const errorMsg = d.error || "Gagal mengajukan WD.";
+      const errorMsg = normalizeUserErrorMessage(
+        d.error,
+        "Gagal mengajukan penarikan dana. Periksa saldo dan status rekening lalu coba lagi."
+      );
       setErr(errorMsg);
       return { ok: false, error: errorMsg };
     }
@@ -245,7 +254,10 @@ function MemberDashboardInner() {
     });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const errorMsg = d.error || "Gagal memperbarui profil.";
+      const errorMsg = normalizeUserErrorMessage(
+        d.error,
+        "Gagal memperbarui profil. Periksa data yang diisi lalu coba lagi."
+      );
       setErr(errorMsg);
       return { ok: false, error: errorMsg };
     }
@@ -268,7 +280,10 @@ function MemberDashboardInner() {
     });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const errorMsg = d.error || "Gagal menyimpan rekening.";
+      const errorMsg = normalizeUserErrorMessage(
+        d.error,
+        "Gagal menyimpan dan mengunci rekening. Periksa data bank lalu coba lagi."
+      );
       setErr(errorMsg);
       return { ok: false, error: errorMsg };
     }
@@ -290,7 +305,10 @@ function MemberDashboardInner() {
     });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const errorMsg = d.error || "Gagal memperbarui password.";
+      const errorMsg = normalizeUserErrorMessage(
+        d.error,
+        "Gagal memperbarui password. Pastikan password saat ini benar lalu coba lagi."
+      );
       setErr(errorMsg);
       return { ok: false, error: errorMsg };
     }

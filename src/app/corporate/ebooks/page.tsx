@@ -14,6 +14,7 @@ import { SkeletonCard } from "@/components/ui/SkeletonCard";
 import { ActionToast } from "@/components/ActionToast";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { buildEbookSynopsis, formatEbookTitle } from "@/lib/ebook-meta";
+import { normalizeUserErrorMessage } from "@/lib/error-messages";
 
 interface AdminEbookItem {
   id: string;
@@ -220,7 +221,7 @@ export default function CorporateEbooksPage() {
       }
 
       setToast({
-        msg: "eBook berhasil diunggah dan sedang dikonversi ke WebP.",
+        msg: `eBook "${title.trim()}" berhasil diunggah dan sedang dikonversi otomatis ke format baca.`,
         type: "success",
       });
       setPdfFile(null);
@@ -241,23 +242,43 @@ export default function CorporateEbooksPage() {
     id: string,
     action: "TOGGLE_ACTIVE" | "TOGGLE_STARTER" | "RETRY_CONVERT"
   ) {
+    const target = ebooks.find((item) => item.id === id);
+    const bookTitle = target?.title ? `"${target.title}"` : "eBook ini";
+
     const res = await fetch(`/api/ebooks/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action }),
     });
-    const data = await res.json();
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) {
-      setToast({ msg: data.error || "Aksi gagal dijalankan.", type: "error" });
+      setToast({
+        msg: normalizeUserErrorMessage(
+          data.error,
+          `Gagal memperbarui ${bookTitle}. Muat ulang daftar lalu coba lagi.`
+        ),
+        type: "error",
+      });
       return;
     }
+
+    let successMsg = `Status eBook ${bookTitle} berhasil diperbarui.`;
+    if (action === "RETRY_CONVERT") {
+      successMsg = `Konversi ulang eBook ${bookTitle} sedang diproses otomatis.`;
+    } else if (action === "TOGGLE_STARTER") {
+      const nextStarter = target ? !target.isStarter : true;
+      successMsg = nextStarter
+        ? `eBook ${bookTitle} ditandai sebagai eBook Starter.`
+        : `eBook ${bookTitle} dilepas dari daftar eBook Starter.`;
+    } else if (action === "TOGGLE_ACTIVE") {
+      const nextActive = target ? !target.isActive : true;
+      successMsg = nextActive
+        ? `eBook ${bookTitle} kini berstatus Aktif di katalog.`
+        : `eBook ${bookTitle} kini berstatus Nonaktif dari katalog.`;
+    }
+
     setToast({
-      msg:
-        action === "RETRY_CONVERT"
-          ? "Konversi ulang dimulai di background."
-          : action === "TOGGLE_STARTER"
-          ? "Pengaturan eBook Starter diperbarui."
-          : "Status aktif eBook diperbarui.",
+      msg: successMsg,
       type: "success",
     });
     await loadEbooks();

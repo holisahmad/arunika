@@ -19,7 +19,7 @@ const profilePatchSchema = z.object({
 export async function PATCH(request: Request) {
   const session = await getServerSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
   if (session.impersonatorId) {
@@ -77,7 +77,7 @@ export async function PATCH(request: Request) {
       },
     });
     if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
     }
 
     const waChanged = waCheck.normalized !== user.waNumber;

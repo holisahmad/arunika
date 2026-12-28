@@ -25,7 +25,7 @@ const chatSchema = z.object({
 export async function GET(request: Request) {
   const session = await getServerSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
   const isAdmin =
@@ -54,7 +54,7 @@ export async function GET(request: Request) {
       );
     }
     if (!isAdmin && ticket.userId !== session.userId) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      return NextResponse.json({ error: "Anda tidak memiliki izin untuk mengakses data ini." }, { status: 403 });
     }
 
     const afterDate = afterParam ? new Date(afterParam) : null;
@@ -131,7 +131,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const session = await getServerSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
   if (session.impersonatorId) {
@@ -224,7 +224,7 @@ export async function POST(request: Request) {
       );
     }
     if (!isAdmin && ticket.userId !== session.userId) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      return NextResponse.json({ error: "Anda tidak memiliki izin untuk mengakses data ini." }, { status: 403 });
     }
 
     const nextStatus = isAdmin

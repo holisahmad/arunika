@@ -7,7 +7,7 @@ import { maskBankSnapshot } from "@/lib/deposit-invoice";
 export async function GET() {
   const session = await getServerSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
   const [
@@ -185,7 +185,7 @@ export async function GET() {
 
   if (!user || user.isSuspended) {
     return NextResponse.json(
-      { error: "Akun tidak ditemukan atau sedang disuspend." },
+      { error: "Akun tidak ditemukan atau sedang ditangguhkan sementara." },
       { status: 403 }
     );
   }

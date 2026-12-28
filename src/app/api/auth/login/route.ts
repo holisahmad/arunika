@@ -86,7 +86,7 @@ export async function POST(request: Request) {
 
     if (user.isSuspended) {
       return NextResponse.json(
-        { error: "Akun Anda sedang disuspend oleh Administrator." },
+        { error: "Akun Anda sedang ditangguhkan sementara oleh Admin. Hubungi Pusat Bantuan untuk informasi lebih lanjut." },
         { status: 403 }
       );
     }

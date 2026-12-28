@@ -255,7 +255,7 @@ async function buildMemberNotifications(userId: string): Promise<NotificationIte
 export async function GET() {
   const session = await getServerSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
   const items: NotificationItem[] = [];

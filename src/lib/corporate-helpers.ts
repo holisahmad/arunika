@@ -18,7 +18,10 @@ export function validateSettingUpdate(
     key === "FREEZE_WD"
   ) {
     if (trimmed !== "true" && trimmed !== "false") {
-      return { ok: false, error: "Nilai kontrol freeze harus true atau false." };
+      return {
+        ok: false,
+        error: "Nilai status pembekuan harus aktif atau nonaktif.",
+      };
     }
     return { ok: true, normalized: trimmed };
   }
@@ -79,10 +82,17 @@ export function canImpersonateTarget(
   isSuspended: boolean
 ): { ok: true } | { ok: false; error: string } {
   if (targetId === actorId) {
-    return { ok: false, error: "Tidak dapat melakukan impersonate ke akun sendiri." };
+    return {
+      ok: false,
+      error: "Tidak dapat masuk ke akun sendiri melalui mode layanan admin.",
+    };
   }
   if (isSuspended) {
-    return { ok: false, error: "Tidak dapat melakukan impersonate ke akun yang sedang disuspend." };
+    return {
+      ok: false,
+      error:
+        "Akun yang sedang ditangguhkan tidak dapat diakses melalui mode layanan admin.",
+    };
   }
   if (
     targetRole !== UserRole.MEMBER &&
@@ -90,7 +100,8 @@ export function canImpersonateTarget(
   ) {
     return {
       ok: false,
-      error: "Impersonate hanya diizinkan untuk akun Member atau Konsultan.",
+      error:
+        "Mode layanan admin hanya diizinkan untuk akun Member atau Konsultan.",
     };
   }
   return { ok: true };

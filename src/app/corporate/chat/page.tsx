@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { BottomSheet } from "@/components/BottomSheet";
+import { normalizeUserErrorMessage } from "@/lib/error-messages";
 import { ActionToast } from "@/components/ActionToast";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -549,7 +550,10 @@ export default function CorporateChatWorkspacePage() {
         return true;
       } catch (e) {
         notify(
-          e instanceof Error ? e.message : "Gagal memperbarui tiket.",
+          normalizeUserErrorMessage(
+            e instanceof Error ? e.message : null,
+            "Gagal memperbarui status tiket. Muat ulang tiket lalu coba lagi."
+          ),
           "error"
         );
         return false;

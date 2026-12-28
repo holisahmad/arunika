@@ -21,7 +21,7 @@ const schema = z.object({
 export async function POST(request: Request) {
   const session = await getServerSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
   if (session.impersonatorId) {
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
       select: { id: true, username: true, role: true, passwordHash: true },
     });
     if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
     }
 
     const isInitialSet = !user.passwordHash;

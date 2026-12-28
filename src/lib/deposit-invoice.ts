@@ -22,7 +22,11 @@ export function isDepositEligible(params: {
   cycleStatus?: CycleStatus | string | null;
 }): { eligible: boolean; reason?: string } {
   if (params.isSuspended) {
-    return { eligible: false, reason: "Akun Anda sedang disuspend." };
+    return {
+      eligible: false,
+      reason:
+        "Akun Anda sedang ditangguhkan sementara. Hubungi Admin melalui Pusat Bantuan.",
+    };
   }
   if (params.role !== UserRole.MEMBER) {
     return {

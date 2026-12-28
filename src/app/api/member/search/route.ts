@@ -7,7 +7,7 @@ import { getUserEbookAccessContext } from "@/lib/ebook-starter";
 export async function GET(request: Request) {
   const session = await getServerSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
   const url = new URL(request.url);
