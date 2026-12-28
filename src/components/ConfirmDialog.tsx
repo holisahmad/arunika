@@ -12,9 +12,15 @@ export interface ConfirmDialogProps {
   requireNote?: boolean;
   noteLabel?: string;
   notePlaceholder?: string;
+  impactDetails?: {
+    target: string;
+    stopped: string;
+    inFlight: string;
+  };
+  requireConfirmWord?: string;
   closeOnBackdrop?: boolean;
   onCancel: () => void;
-  onConfirm: (note: string) => void;
+  onConfirm: (note: string, confirmWord?: string) => void | Promise<void>;
 }
 
 export function ConfirmDialog({
@@ -26,29 +32,48 @@ export function ConfirmDialog({
   requireNote = false,
   noteLabel = "Catatan / Alasan (wajib)",
   notePlaceholder = "Tulis alasan tindakan ini...",
+  impactDetails,
+  requireConfirmWord,
   closeOnBackdrop = false,
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
   const [note, setNote] = useState("");
+  const [typedWord, setTypedWord] = useState("");
   const [err, setErr] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (open) {
       setNote("");
+      setTypedWord("");
       setErr("");
+      setSubmitting(false);
     }
   }, [open]);
 
   if (!open) return null;
 
-  function handleSubmit(e: React.FormEvent) {
+  const isConfirmWordValid =
+    !requireConfirmWord || typedWord.trim() === requireConfirmWord;
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     if (requireNote && note.trim().length < 5) {
-      setErr("Catatan / alasan minimal 5 karakter.");
+      setErr("Alasan darurat minimal 5 karakter.");
       return;
     }
-    onConfirm(note.trim());
+    if (requireConfirmWord && typedWord.trim() !== requireConfirmWord) {
+      setErr(`Ketik ${requireConfirmWord} dengan tepat untuk melanjutkan.`);
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await onConfirm(note.trim(), requireConfirmWord ? typedWord.trim() : undefined);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -91,6 +116,32 @@ export function ConfirmDialog({
 
         <p className="text-xs text-zinc-600 leading-relaxed">{description}</p>
 
+        {impactDetails && (
+          <div
+            className={`rounded-xl border p-3 space-y-1.5 text-xs ${
+              variant === "danger"
+                ? "bg-red-50/80 border-red-200 text-red-950"
+                : "bg-zinc-50 border-zinc-200 text-zinc-800"
+            }`}
+          >
+            <div className="font-bold text-[11px] uppercase tracking-wider">
+              Dampak Tindakan
+            </div>
+            <div>
+              <span className="font-semibold">Terdampak:</span>{" "}
+              {impactDetails.target}
+            </div>
+            <div>
+              <span className="font-semibold">Fitur berhenti:</span>{" "}
+              {impactDetails.stopped}
+            </div>
+            <div>
+              <span className="font-semibold">Transaksi berjalan:</span>{" "}
+              {impactDetails.inFlight}
+            </div>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-3">
           {requireNote && (
             <div>
@@ -100,35 +151,59 @@ export function ConfirmDialog({
               <textarea
                 rows={2}
                 required
+                disabled={submitting}
                 value={note}
                 onChange={(e) => {
                   setNote(e.target.value);
                   setErr("");
                 }}
                 placeholder={notePlaceholder}
-                className="w-full px-3 py-2 rounded-xl border border-zinc-300 text-xs focus:ring-2 focus:ring-brand-500 focus:outline-none"
+                className="w-full px-3 py-2 rounded-xl border border-zinc-300 text-xs focus:ring-2 focus:ring-brand-500 focus:outline-none disabled:bg-zinc-50"
               />
-              {err && <p className="text-[11px] text-brand-600 mt-1">{err}</p>}
             </div>
           )}
+
+          {requireConfirmWord && (
+            <div>
+              <label className="block text-[11px] font-semibold text-red-800 mb-1">
+                Ketik <span className="font-mono font-bold">{requireConfirmWord}</span> untuk mengaktifkan tindakan ini
+              </label>
+              <input
+                type="text"
+                autoComplete="off"
+                disabled={submitting}
+                value={typedWord}
+                onChange={(e) => {
+                  setTypedWord(e.target.value);
+                  setErr("");
+                }}
+                placeholder={`Ketik ${requireConfirmWord}`}
+                className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-red-300 font-mono text-xs font-bold text-red-900 focus:ring-2 focus:ring-[#DC2626] focus:outline-none disabled:bg-zinc-50"
+              />
+            </div>
+          )}
+
+          {err && <p className="text-[11px] font-medium text-brand-600">{err}</p>}
 
           <div className="flex gap-2 pt-1">
             <button
               type="button"
+              disabled={submitting}
               onClick={onCancel}
-              className="flex-1 py-2.5 rounded-xl border border-zinc-300 bg-white text-zinc-700 text-xs font-bold hover:bg-zinc-50"
+              className="flex-1 min-h-[42px] py-2.5 rounded-xl border border-zinc-300 bg-white text-zinc-700 text-xs font-bold hover:bg-zinc-50 disabled:opacity-50"
             >
               Batal
             </button>
             <button
               type="submit"
-              className={`flex-1 py-2.5 rounded-xl text-white text-xs font-bold transition ${
+              disabled={submitting || !isConfirmWordValid}
+              className={`flex-1 min-h-[42px] py-2.5 rounded-xl text-white text-xs font-bold transition disabled:opacity-50 disabled:cursor-not-allowed ${
                 variant === "danger"
                   ? "bg-brand-600 hover:bg-brand-700"
                   : "bg-zinc-900 hover:bg-zinc-800"
               }`}
             >
-              {confirmLabel}
+              {submitting ? "Memproses..." : confirmLabel}
             </button>
           </div>
         </form>

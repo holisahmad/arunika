@@ -3,6 +3,8 @@ import { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { sanitizeSettingsForRole } from "@/lib/corporate-helpers";
+import { GLOBAL_FREEZE_KEYS } from "@/lib/critical-controls";
+import { formatSystemControlLabel } from "@/lib/ui-labels";
 
 export async function GET() {
   const auth = await requireRole([
@@ -89,6 +91,69 @@ export async function GET() {
     totalCompanyGrossInflow + companyWdFeeIncome - totalWdApproved
   );
 
+  // Banner pembekuan aktif: query audit ringan hanya bila ada kontrol pembekuan aktif
+  const activeFreezeKeys = GLOBAL_FREEZE_KEYS.filter(
+    (k) => settings.find((s) => s.key === k)?.value === "true"
+  );
+  let activeFreezes: Array<{
+    key: string;
+    label: string;
+    since: string | null;
+    actorUsername: string | null;
+    reason: string | null;
+  }> = [];
+
+  if (activeFreezeKeys.length > 0) {
+    const freezeLogs = await prisma.auditLog.findMany({
+      where: {
+        action: { in: activeFreezeKeys.map((k) => `SETTING_${k}`) },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 24,
+      select: {
+        action: true,
+        metadataJson: true,
+        createdAt: true,
+        actor: { select: { username: true } },
+      },
+    });
+
+    activeFreezes = activeFreezeKeys.map((key) => {
+      const actionName = `SETTING_${key}`;
+      const logsForKey = freezeLogs.filter((l) => l.action === actionName);
+      const matched =
+        logsForKey.find((l) => {
+          if (!l.metadataJson) return false;
+          try {
+            const parsed = JSON.parse(l.metadataJson) as { newValue?: string };
+            return parsed.newValue === "true";
+          } catch {
+            return false;
+          }
+        }) ?? logsForKey[0];
+
+      let reason: string | null = null;
+      if (matched?.metadataJson) {
+        try {
+          const parsed = JSON.parse(matched.metadataJson) as { reason?: string };
+          if (typeof parsed.reason === "string" && parsed.reason.trim()) {
+            reason = parsed.reason.trim();
+          }
+        } catch {
+          reason = null;
+        }
+      }
+
+      return {
+        key,
+        label: formatSystemControlLabel(key),
+        since: matched ? matched.createdAt.toISOString() : null,
+        actorUsername: matched?.actor?.username ?? null,
+        reason,
+      };
+    });
+  }
+
   // ATURAN WAJIB: COMPANY_MAIN tidak boleh menerima activationFee, uniqueCode, atau rincian developerFee!
   const basePayload = {
     role,
@@ -108,6 +173,7 @@ export async function GET() {
       city: c.city,
       count: c._count._all,
     })),
+    activeFreezes,
   };
 
   if (role === UserRole.COMPANY_MAIN) {

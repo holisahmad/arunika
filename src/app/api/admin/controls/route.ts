@@ -14,6 +14,12 @@ import {
   computeComplementaryWdShare,
   validateSettingUpdate,
 } from "@/lib/corporate-helpers";
+import {
+  isGlobalFreezeKey,
+  requiresConfirmWordForControl,
+  validateCriticalConfirmWord,
+  validateCriticalReason,
+} from "@/lib/critical-controls";
 
 const controlSchema = z.discriminatedUnion("action", [
   z.object({
@@ -29,20 +35,26 @@ const controlSchema = z.discriminatedUnion("action", [
       "WD_DEVELOPER_SHARE_PERCENT",
     ]),
     value: z.string().min(1).max(100),
+    reason: z.string().optional(),
+    confirmWord: z.string().optional(),
   }),
   z.object({
     action: z.literal("FREEZE_USER_WD"),
     targetUserId: z.string(),
     frozen: z.boolean(),
+    reason: z.string().optional(),
   }),
   z.object({
     action: z.literal("SUSPEND_USER"),
     targetUserId: z.string(),
     suspended: z.boolean(),
+    reason: z.string().optional(),
   }),
   z.object({
     action: z.literal("SUSPEND_ALL_MEMBERS"),
     suspended: z.boolean(),
+    reason: z.string().optional(),
+    confirmWord: z.string().optional(),
   }),
   z.object({
     action: z.literal("IMPERSONATE_START"),
@@ -74,6 +86,10 @@ export async function POST(request: Request) {
 
     const data = parsed.data;
     const isDev = auth.session.role === UserRole.DEVELOPER;
+    const ipAddress =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      request.headers.get("x-real-ip") ||
+      undefined;
 
     if (data.action !== "IMPERSONATE_STOP" && auth.session.impersonatorId) {
       return NextResponse.json(
@@ -99,6 +115,28 @@ export async function POST(request: Request) {
       if (!valCheck.ok) {
         return NextResponse.json({ error: valCheck.error }, { status: 400 });
       }
+
+      let criticalReason: string | undefined;
+      if (isGlobalFreezeKey(data.key)) {
+        const reasonCheck = validateCriticalReason(data.reason);
+        if (!reasonCheck.ok) {
+          return NextResponse.json({ error: reasonCheck.error }, { status: 400 });
+        }
+        criticalReason = reasonCheck.reason;
+
+        if (
+          requiresConfirmWordForControl("TOGGLE_SETTING", {
+            key: data.key,
+            value: valCheck.normalized,
+          })
+        ) {
+          const wordCheck = validateCriticalConfirmWord(data.confirmWord);
+          if (!wordCheck.ok) {
+            return NextResponse.json({ error: wordCheck.error }, { status: 400 });
+          }
+        }
+      }
+
       const prev = await prisma.systemSetting.findUnique({
         where: { key: data.key },
         select: { value: true },
@@ -141,18 +179,24 @@ export async function POST(request: Request) {
       await recordAuditLog({
         actorId: auth.session.userId,
         action: `SETTING_${data.key}`,
+        ipAddress,
         metadata: {
-          oldValue: prev?.value ?? null,
+          oldValue: prev?.value ?? (isGlobalFreezeKey(data.key) ? "false" : null),
           newValue: valCheck.normalized,
+          ...(criticalReason ? { reason: criticalReason } : {}),
         },
       });
       return NextResponse.json({ ok: true });
     }
 
     if (data.action === "FREEZE_USER_WD") {
+      const reasonCheck = validateCriticalReason(data.reason);
+      if (!reasonCheck.ok) {
+        return NextResponse.json({ error: reasonCheck.error }, { status: 400 });
+      }
       const target = await prisma.user.findUnique({
         where: { id: data.targetUserId },
-        select: { id: true, role: true },
+        select: { id: true, role: true, isWdFrozen: true },
       });
       if (!target) {
         return NextResponse.json({ error: "User tidak ditemukan." }, { status: 404 });
@@ -174,6 +218,12 @@ export async function POST(request: Request) {
         actorId: auth.session.userId,
         action: data.frozen ? "FREEZE_USER_WD" : "UNFREEZE_USER_WD",
         targetUserId: target.id,
+        ipAddress,
+        metadata: {
+          oldValue: target.isWdFrozen,
+          newValue: data.frozen,
+          reason: reasonCheck.reason,
+        },
       });
       return NextResponse.json({ ok: true });
     }
@@ -181,13 +231,17 @@ export async function POST(request: Request) {
     if (data.action === "SUSPEND_USER") {
       if (!isDev) {
         return NextResponse.json(
-          { error: "Hanya Developer yang dapat suspend user." },
+          { error: "Hanya Developer yang dapat menangguhkan akun member." },
           { status: 403 }
         );
       }
+      const reasonCheck = validateCriticalReason(data.reason);
+      if (!reasonCheck.ok) {
+        return NextResponse.json({ error: reasonCheck.error }, { status: 400 });
+      }
       const target = await prisma.user.findUnique({
         where: { id: data.targetUserId },
-        select: { id: true, role: true },
+        select: { id: true, role: true, isSuspended: true },
       });
       if (!target) {
         return NextResponse.json({ error: "User tidak ditemukan." }, { status: 404 });
@@ -209,6 +263,12 @@ export async function POST(request: Request) {
         actorId: auth.session.userId,
         action: data.suspended ? "SUSPEND_USER" : "UNSUSPEND_USER",
         targetUserId: target.id,
+        ipAddress,
+        metadata: {
+          oldValue: target.isSuspended,
+          newValue: data.suspended,
+          reason: reasonCheck.reason,
+        },
       });
       return NextResponse.json({ ok: true });
     }
@@ -216,17 +276,38 @@ export async function POST(request: Request) {
     if (data.action === "SUSPEND_ALL_MEMBERS") {
       if (!isDev) {
         return NextResponse.json(
-          { error: "Hanya Developer yang dapat suspend all." },
+          { error: "Hanya Developer yang dapat menangguhkan semua member." },
           { status: 403 }
         );
       }
-      await prisma.user.updateMany({
+      const reasonCheck = validateCriticalReason(data.reason);
+      if (!reasonCheck.ok) {
+        return NextResponse.json({ error: reasonCheck.error }, { status: 400 });
+      }
+      if (
+        requiresConfirmWordForControl("SUSPEND_ALL_MEMBERS", {
+          suspended: data.suspended,
+        })
+      ) {
+        const wordCheck = validateCriticalConfirmWord(data.confirmWord);
+        if (!wordCheck.ok) {
+          return NextResponse.json({ error: wordCheck.error }, { status: 400 });
+        }
+      }
+      const updated = await prisma.user.updateMany({
         where: { role: UserRole.MEMBER },
         data: { isSuspended: data.suspended },
       });
       await recordAuditLog({
         actorId: auth.session.userId,
         action: data.suspended ? "SUSPEND_ALL_MEMBERS" : "UNSUSPEND_ALL_MEMBERS",
+        ipAddress,
+        metadata: {
+          oldValue: !data.suspended,
+          newValue: data.suspended,
+          affectedCount: updated.count,
+          reason: reasonCheck.reason,
+        },
       });
       return NextResponse.json({ ok: true });
     }

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Lock, Snowflake } from "lucide-react";
+import { AlertTriangle, Lock, Snowflake, Unlock } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ActionToast } from "@/components/ActionToast";
@@ -21,6 +21,17 @@ import {
   formatRoleLabel,
   formatWithdrawalSourceLabel,
 } from "@/lib/ui-labels";
+import {
+  CRITICAL_CONFIRM_WORD,
+  formatControlActionLabel,
+  formatControlStatusLabel,
+  formatControlSuccessToast,
+  formatMemberControlSuccessToast,
+  getCriticalControlMeta,
+  getMemberControlMeta,
+  type CriticalImpactDetails,
+  type GlobalFreezeKey,
+} from "@/lib/critical-controls";
 
 const rp = (n: number) => `Rp${Math.round(n).toLocaleString("id-ID")}`;
 
@@ -100,6 +111,7 @@ export default function CorporatePortalPage() {
   });
   const [qrisUploadFile, setQrisUploadFile] = useState<File | null>(null);
   const [isFreezeEditMode, setIsFreezeEditMode] = useState(false);
+  const [controlSubmittingKey, setControlSubmittingKey] = useState<string | null>(null);
   const [isPaymentEditMode, setIsPaymentEditMode] = useState(false);
   const [isDevConfigEditMode, setIsDevConfigEditMode] = useState(false);
   const [devConfigForm, setDevConfigForm] = useState({
@@ -122,7 +134,9 @@ export default function CorporatePortalPage() {
     requireNote?: boolean;
     noteLabel?: string;
     notePlaceholder?: string;
-    onConfirm: (note: string) => Promise<void> | void;
+    impactDetails?: CriticalImpactDetails;
+    requireConfirmWord?: string;
+    onConfirm: (note: string, confirmWord?: string) => Promise<void> | void;
   } | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -348,16 +362,47 @@ export default function CorporatePortalPage() {
     });
   }
 
-  async function toggleFreeze(key: string, currentVal: string) {
+  async function toggleFreeze(
+    key: GlobalFreezeKey,
+    currentVal: string,
+    reason: string,
+    confirmWord?: string
+  ) {
     const nextVal = currentVal === "true" ? "false" : "true";
-    const res = await fetch("/api/admin/controls", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "TOGGLE_SETTING", key, value: nextVal }),
-    });
-    if (res.ok) {
-      notify(`Pengaturan ${key} diubah ke ${nextVal}`);
-      loadAll();
+    const nextActive = nextVal === "true";
+    setControlSubmittingKey(key);
+    try {
+      const res = await fetch("/api/admin/controls", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "TOGGLE_SETTING",
+          key,
+          value: nextVal,
+          reason,
+          ...(confirmWord ? { confirmWord } : {}),
+        }),
+      });
+      const d = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        notify(
+          d.error || "Gagal memperbarui kontrol kritikal. Status sebelumnya tetap berlaku.",
+          "error"
+        );
+        return false;
+      }
+      await loadAll();
+      setIsFreezeEditMode(false);
+      notify(formatControlSuccessToast(key, nextActive));
+      return true;
+    } catch {
+      notify(
+        "Koneksi terputus saat memperbarui kontrol kritikal. Status sebelumnya tetap berlaku.",
+        "error"
+      );
+      return false;
+    } finally {
+      setControlSubmittingKey(null);
     }
   }
 
@@ -418,6 +463,14 @@ export default function CorporatePortalPage() {
     }>) || [];
   const cityBreakdown =
     (overview.cityBreakdown as Array<{ city: string; count: number }>) || [];
+  const activeFreezes =
+    (overview.activeFreezes as Array<{
+      key: string;
+      label: string;
+      since: string | null;
+      actorUsername: string | null;
+      reason: string | null;
+    }>) || [];
 
   const activeCount = statusBreakdown
     .filter((s) => s.status.endsWith("_ACTIVE"))
@@ -510,7 +563,7 @@ export default function CorporatePortalPage() {
                 { label: `Antrean (${pendingDeposits.length + pendingWithdrawals.length})`, href: "#corp-antrean" },
                 { label: `Direktori (${members.length})`, href: "#corp-direktori" },
                 { label: `Ruang Chat (${tickets.filter((t) => t.status !== "RESOLVED" && t.status !== "CLOSED").length})`, href: "#corp-tiket" },
-                { label: "Kontrol", href: "#corp-kontrol" },
+                { label: "Kontrol Kritikal", href: "#corp-kontrol" },
               ].map((nav) => (
                 <a
                   key={nav.href}
@@ -523,6 +576,67 @@ export default function CorporatePortalPage() {
             </nav>
           )}
         </div>
+
+        {/* BANNER PEMBEKUAN DARURAT AKTIF */}
+        {activeFreezes.length > 0 && (
+          <div
+            role="alert"
+            className="rounded-2xl border-2 border-[#DC2626] bg-red-50 p-4 space-y-2.5 shadow-sm"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[#991B1B] font-heading font-bold text-sm md:text-base">
+                <AlertTriangle className="w-5 h-5 text-[#DC2626] shrink-0" />
+                <span>Pembekuan Darurat Sedang Aktif ({activeFreezes.length})</span>
+              </div>
+              {(role === "ADMIN_MEMBER" || role === "DEVELOPER") && (
+                <a
+                  href="#corp-kontrol"
+                  className="inline-flex items-center min-h-[36px] px-3 py-1.5 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-semibold transition"
+                >
+                  Kelola Kontrol Kritikal
+                </a>
+              )}
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {activeFreezes.map((f) => (
+                <div
+                  key={f.key}
+                  className="rounded-xl bg-white/90 border border-red-200 px-3 py-2 text-xs space-y-0.5"
+                >
+                  <div className="font-bold text-red-900">{f.label}</div>
+                  <div className="text-zinc-600">
+                    Sejak:{" "}
+                    <span className="font-medium text-zinc-800">
+                      {f.since
+                        ? new Date(f.since).toLocaleString("id-ID", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })
+                        : "—"}
+                    </span>
+                    {f.actorUsername && (
+                      <>
+                        {" · "}Oleh:{" "}
+                        <span className="font-medium text-zinc-800">
+                          @{f.actorUsername}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <div className="text-zinc-700">
+                    Alasan:{" "}
+                    <span className="italic">
+                      {f.reason || "Tercatat di log audit sistem."}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* CONSULTANT VIEW */}
         {role === "CONSULTANT" ? (
@@ -1095,42 +1209,75 @@ export default function CorporatePortalPage() {
                               </Button>
                               <Button
                                 size="sm"
-                                variant="soft"
-                                onClick={() =>
+                                variant={m.isWdFrozen ? "secondary" : "danger"}
+                                disabled={controlSubmittingKey === `wd-${m.id}`}
+                                onClick={() => {
+                                  const meta = getMemberControlMeta(
+                                    "FREEZE_USER_WD",
+                                    !m.isWdFrozen,
+                                    m.username
+                                  );
                                   setConfirmState({
                                     open: true,
-                                    title: m.isWdFrozen
-                                      ? `Aktifkan WD @${m.username}?`
-                                      : `Bekukan WD @${m.username}?`,
-                                    description: m.isWdFrozen
-                                      ? "Member akan dapat mengajukan penarikan dana kembali."
-                                      : "Member tidak dapat melakukan penarikan dana sampai dibuka kembali.",
-                                    confirmLabel: m.isWdFrozen
-                                      ? "Aktifkan WD"
-                                      : "Bekukan WD",
-                                    variant: m.isWdFrozen
-                                      ? "primary"
-                                      : "danger",
-                                    onConfirm: async () => {
-                                      setConfirmState(null);
-                                      await fetch("/api/admin/controls", {
-                                        method: "POST",
-                                        headers: {
-                                          "Content-Type": "application/json",
-                                        },
-                                        body: JSON.stringify({
-                                          action: "FREEZE_USER_WD",
-                                          targetUserId: m.id,
-                                          frozen: !m.isWdFrozen,
-                                        }),
-                                      });
-                                      notify("Status WD member diperbarui.");
-                                      void refreshMembersOnly();
+                                    title: meta.title,
+                                    description: meta.description,
+                                    confirmLabel: meta.confirmLabel,
+                                    variant: meta.variant,
+                                    impactDetails: meta.impactDetails,
+                                    requireNote: true,
+                                    noteLabel: "Alasan darurat (wajib)",
+                                    notePlaceholder: m.isWdFrozen
+                                      ? "Misal: Verifikasi selesai, penarikan dana dibuka kembali..."
+                                      : "Misal: Indikasi aktivitas mencurigakan, perlu verifikasi...",
+                                    onConfirm: async (reason) => {
+                                      setControlSubmittingKey(`wd-${m.id}`);
+                                      try {
+                                        const r = await fetch("/api/admin/controls", {
+                                          method: "POST",
+                                          headers: {
+                                            "Content-Type": "application/json",
+                                          },
+                                          body: JSON.stringify({
+                                            action: "FREEZE_USER_WD",
+                                            targetUserId: m.id,
+                                            frozen: !m.isWdFrozen,
+                                            reason,
+                                          }),
+                                        });
+                                        const d = (await r.json().catch(() => ({}))) as {
+                                          error?: string;
+                                        };
+                                        setConfirmState(null);
+                                        if (!r.ok) {
+                                          notify(
+                                            d.error ||
+                                              "Gagal memperbarui status WD member.",
+                                            "error"
+                                          );
+                                          return;
+                                        }
+                                        notify(
+                                          formatMemberControlSuccessToast(
+                                            "FREEZE_USER_WD",
+                                            !m.isWdFrozen,
+                                            m.username
+                                          )
+                                        );
+                                        void refreshMembersOnly();
+                                      } catch {
+                                        setConfirmState(null);
+                                        notify(
+                                          "Koneksi terputus saat memperbarui status WD member.",
+                                          "error"
+                                        );
+                                      } finally {
+                                        setControlSubmittingKey(null);
+                                      }
                                     },
-                                  })
-                                }
+                                  });
+                                }}
                               >
-                                {m.isWdFrozen ? "Aktifkan WD" : "Bekukan WD"}
+                                {m.isWdFrozen ? "Buka Kembali WD" : "Bekukan WD"}
                               </Button>
                               {m.bankAccount?.isLocked && (
                                 <Button
@@ -1308,45 +1455,76 @@ export default function CorporatePortalPage() {
                                     </Button>
                                     <Button
                                       size="sm"
-                                      variant="soft"
-                                      onClick={() =>
+                                      variant={m.isWdFrozen ? "secondary" : "danger"}
+                                      disabled={controlSubmittingKey === `wd-${m.id}`}
+                                      onClick={() => {
+                                        const meta = getMemberControlMeta(
+                                          "FREEZE_USER_WD",
+                                          !m.isWdFrozen,
+                                          m.username
+                                        );
                                         setConfirmState({
                                           open: true,
-                                          title: m.isWdFrozen
-                                            ? `Aktifkan WD @${m.username}?`
-                                            : `Bekukan WD @${m.username}?`,
-                                          description: m.isWdFrozen
-                                            ? "Member akan dapat mengajukan penarikan dana kembali."
-                                            : "Member tidak dapat melakukan penarikan dana sampai dibuka kembali.",
-                                          confirmLabel: m.isWdFrozen
-                                            ? "Aktifkan WD"
-                                            : "Bekukan WD",
-                                          variant: m.isWdFrozen
-                                            ? "primary"
-                                            : "danger",
-                                          onConfirm: async () => {
-                                            setConfirmState(null);
-                                            await fetch("/api/admin/controls", {
-                                              method: "POST",
-                                              headers: {
-                                                "Content-Type":
-                                                  "application/json",
-                                              },
-                                              body: JSON.stringify({
-                                                action: "FREEZE_USER_WD",
-                                                targetUserId: m.id,
-                                                frozen: !m.isWdFrozen,
-                                              }),
-                                            });
-                                            notify(
-                                              "Status WD member diperbarui."
-                                            );
-                                            void refreshMembersOnly();
+                                          title: meta.title,
+                                          description: meta.description,
+                                          confirmLabel: meta.confirmLabel,
+                                          variant: meta.variant,
+                                          impactDetails: meta.impactDetails,
+                                          requireNote: true,
+                                          noteLabel: "Alasan darurat (wajib)",
+                                          notePlaceholder: m.isWdFrozen
+                                            ? "Misal: Verifikasi selesai, penarikan dana dibuka kembali..."
+                                            : "Misal: Indikasi aktivitas mencurigakan, perlu verifikasi...",
+                                          onConfirm: async (reason) => {
+                                            setControlSubmittingKey(`wd-${m.id}`);
+                                            try {
+                                              const r = await fetch("/api/admin/controls", {
+                                                method: "POST",
+                                                headers: {
+                                                  "Content-Type":
+                                                    "application/json",
+                                                },
+                                                body: JSON.stringify({
+                                                  action: "FREEZE_USER_WD",
+                                                  targetUserId: m.id,
+                                                  frozen: !m.isWdFrozen,
+                                                  reason,
+                                                }),
+                                              });
+                                              const d = (await r.json().catch(() => ({}))) as {
+                                                error?: string;
+                                              };
+                                              setConfirmState(null);
+                                              if (!r.ok) {
+                                                notify(
+                                                  d.error ||
+                                                    "Gagal memperbarui status WD member.",
+                                                  "error"
+                                                );
+                                                return;
+                                              }
+                                              notify(
+                                                formatMemberControlSuccessToast(
+                                                  "FREEZE_USER_WD",
+                                                  !m.isWdFrozen,
+                                                  m.username
+                                                )
+                                              );
+                                              void refreshMembersOnly();
+                                            } catch {
+                                              setConfirmState(null);
+                                              notify(
+                                                "Koneksi terputus saat memperbarui status WD member.",
+                                                "error"
+                                              );
+                                            } finally {
+                                              setControlSubmittingKey(null);
+                                            }
                                           },
-                                        })
-                                      }
+                                        });
+                                      }}
                                     >
-                                      {m.isWdFrozen ? "Aktifkan WD" : "Bekukan WD"}
+                                      {m.isWdFrozen ? "Buka Kembali WD" : "Bekukan WD"}
                                     </Button>
                                     {m.bankAccount?.isLocked && (
                                       <Button
@@ -1425,85 +1603,124 @@ export default function CorporatePortalPage() {
               </Card>
             )}
 
-            {/* KONTROL OPERASIONAL & FREEZE MODUL */}
+            {/* KONTROL KRITIKAL & DARURAT */}
             {(role === "ADMIN_MEMBER" || role === "DEVELOPER") && (
               <div id="corp-kontrol" className="grid md:grid-cols-2 gap-4 scroll-mt-20">
-                <Card padding="lg" className="space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="font-heading text-lg font-bold text-zinc-900 flex items-center gap-2">
-                      <Snowflake className="w-4 h-4 text-[#DC2626]" />
-                      Kontrol operasional
-                    </h2>
+                <Card padding="lg" className="space-y-4 border-red-200/80">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h2 className="font-heading text-lg font-bold text-zinc-900 flex items-center gap-2">
+                        <Snowflake className="w-4 h-4 text-[#DC2626]" />
+                        Kontrol Kritikal — hanya untuk keadaan darurat
+                      </h2>
+                      <p className="text-xs text-zinc-500 mt-0.5">
+                        {isFreezeEditMode
+                          ? "Kontrol terbuka. Setiap tindakan wajib disertai alasan darurat dan dicatat di log audit."
+                          : "Terkunci secara bawaan untuk mencegah perubahan tidak sengaja."}
+                      </p>
+                    </div>
                     <Button
                       size="sm"
                       variant={isFreezeEditMode ? "primary" : "secondary"}
                       onClick={() => setIsFreezeEditMode((v) => !v)}
                     >
-                      {isFreezeEditMode ? "Kunci Kontrol" : "Edit Kontrol"}
+                      {isFreezeEditMode ? (
+                        <>
+                          <Lock className="w-3.5 h-3.5" />
+                          Kunci Kontrol
+                        </>
+                      ) : (
+                        <>
+                          <Unlock className="w-3.5 h-3.5" />
+                          Buka Kunci Kontrol
+                        </>
+                      )}
                     </Button>
                   </div>
 
                   <div className="space-y-2.5">
-                    {[
-                      { key: "FREEZE_WD", label: "Bekukan pengajuan WD" },
-                      { key: "FREEZE_DEPOSIT", label: "Bekukan modul deposit" },
-                      {
-                        key: "FREEZE_REGISTER",
-                        label: "Bekukan pendaftaran baru",
-                      },
-                      { key: "FREEZE_ALL", label: "Mode pemeliharaan sistem" },
-                    ].map((item) => {
+                    {(
+                      [
+                        { key: "FREEZE_WD", label: "Bekukan pengajuan WD" },
+                        { key: "FREEZE_DEPOSIT", label: "Bekukan modul deposit" },
+                        {
+                          key: "FREEZE_REGISTER",
+                          label: "Bekukan pendaftaran baru",
+                        },
+                        { key: "FREEZE_ALL", label: "Mode pemeliharaan sistem" },
+                      ] as Array<{ key: GlobalFreezeKey; label: string }>
+                    ).map((item) => {
                       const val =
                         settings.find((s) => s.key === item.key)?.value ||
                         "false";
                       const active = val === "true";
+                      const statusText = formatControlStatusLabel(item.key, active);
+                      const actionText = formatControlActionLabel(item.key, active);
+                      const isSubmitting = controlSubmittingKey === item.key;
+
                       return (
                         <div
                           key={item.key}
-                          className="flex items-center justify-between py-2 border-b border-zinc-100 last:border-0"
+                          className="flex flex-wrap items-center justify-between gap-2 py-2.5 border-b border-zinc-100 last:border-0"
                         >
-                          <span className="text-sm font-medium text-zinc-800">
-                            {item.label}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={!isFreezeEditMode}
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="text-sm font-medium text-zinc-800">
+                              {item.label}
+                            </div>
+                            <Badge tone={active ? "ditolak" : "aktif"}>
+                              Status: {statusText}
+                            </Badge>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant={active ? "secondary" : "danger"}
+                            disabled={!isFreezeEditMode || isSubmitting}
+                            loading={isSubmitting}
                             onClick={() => {
-                              if (item.key === "FREEZE_ALL") {
-                                setConfirmState({
-                                  open: true,
-                                  title: "Ubah Mode Pemeliharaan Sistem?",
-                                  description:
-                                    "Tindakan ini akan membekukan/membuka seluruh akses transaksi member secara global.",
-                                  confirmLabel: "Ya, Ubah Mode",
-                                  variant: "danger",
-                                  onConfirm: async () => {
+                              const meta = getCriticalControlMeta(
+                                item.key,
+                                !active
+                              );
+                              setConfirmState({
+                                open: true,
+                                title: meta.title,
+                                description: meta.description,
+                                confirmLabel: meta.confirmLabel,
+                                variant: meta.variant,
+                                impactDetails: meta.impactDetails,
+                                requireNote: true,
+                                noteLabel: "Alasan darurat (wajib)",
+                                notePlaceholder: !active
+                                  ? "Jelaskan alasan darurat pembekuan ini..."
+                                  : "Jelaskan alasan pembukaan kembali kontrol ini...",
+                                requireConfirmWord: meta.requireConfirmWord
+                                  ? CRITICAL_CONFIRM_WORD
+                                  : undefined,
+                                onConfirm: async (reason, confirmWord) => {
+                                  const ok = await toggleFreeze(
+                                    item.key,
+                                    val,
+                                    reason,
+                                    confirmWord
+                                  );
+                                  if (ok) {
                                     setConfirmState(null);
-                                    await toggleFreeze(item.key, val);
-                                  },
-                                });
-                                return;
-                              }
-                              toggleFreeze(item.key, val);
+                                  } else {
+                                    setConfirmState(null);
+                                  }
+                                },
+                              });
                             }}
-                            aria-pressed={active}
-                            className={`relative w-11 h-6 rounded-full transition disabled:opacity-50 ${
-                              active ? "bg-[#DC2626]" : "bg-zinc-200"
-                            }`}
                           >
-                            <span
-                              className={`block w-4 h-4 rounded-full bg-white shadow transition-transform ${
-                                active ? "translate-x-6" : "translate-x-1"
-                              }`}
-                            />
-                          </button>
+                            {actionText}
+                          </Button>
                         </div>
                       );
                     })}
                   </div>
                   <p className="text-xs text-zinc-500">
-                    Perubahan kontrol dan impersonasi wajib dicatat di audit
-                    log.
+                    Setelah berhasil, kontrol otomatis terkunci kembali dan
+                    perubahan disimpan ke log audit beserta alasan dan pelaku.
                   </p>
                 </Card>
 
@@ -1979,6 +2196,8 @@ export default function CorporatePortalPage() {
           requireNote={confirmState.requireNote}
           noteLabel={confirmState.noteLabel}
           notePlaceholder={confirmState.notePlaceholder}
+          impactDetails={confirmState.impactDetails}
+          requireConfirmWord={confirmState.requireConfirmWord}
           onCancel={() => setConfirmState(null)}
           onConfirm={confirmState.onConfirm}
         />
