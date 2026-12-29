@@ -12,8 +12,12 @@ Dokumen ini mencatat ringkasan status hasil pengerjaan dan audit Fase 1 hingga F
 - **Fase 7 (Panel Korporat + Semua Role)**: Pemisahan payload & `settings` per role (`COMPANY_MAIN`, `ADMIN_MEMBER`, `CONSULTANT`, `DEVELOPER`), anti-race & blokir self-review/impersonate pada review deposit/WD, proteksi target kontrol & impersonate, sinkronisasi `WD_COMPANY_SHARE_PERCENT` + `WD_DEVELOPER_SHARE_PERCENT = 100`, dan cursor pagination direktori member tersamar.
 
 ## Catatan Operasional, Hal Belum Terverifikasi, & Ceklis Sebelum Deploy
-1. **Pemeriksaan Visual Browser (`414px` & `1440px`)**: Uji visual langsung di browser untuk seluruh halaman dan setiap role (`COMPANY_MAIN`, `ADMIN_MEMBER`, `CONSULTANT`, `DEVELOPER`, `MEMBER`) belum dijalankan pada sesi verifikasi akhir dan wajib dicek manual sebelum rilis.
-2. **Google OAuth Live Domain Produksi**: Validasi klaim token (`aud`, `iss`, `exp`, `email_verified`) sudah teruji di unit test, namun alur sign-in live tetap memerlukan `NEXT_PUBLIC_GOOGLE_CLIENT_ID` aktif dan pengujian langsung dengan akun Google pada domain produksi.
+1. **Stack & Keamanan Terkini (29 Desember 2026)**: Next.js `16.5.3` (Turbopack) + Zod `4.6.7` dengan `npm audit` `0` kerentanan, header `CSP`/`X-Frame-Options`/`nosniff`/`HSTS` (production HTTPS), serta endpoint monitoring `GET /api/health`.
+2. **Baseline Migrasi & Prosedur Backup/Restore**:
+   - Baseline skema tersedia di `prisma/migrations/0001_baseline/`.
+   - DB baru: `npx prisma migrate deploy`. DB eksisting hasil `db push`: `npx prisma migrate resolve --applied 0001_baseline && npx prisma migrate deploy`.
+   - Wajib backup `pg_dump` sebelum migrasi dan siapkan `pg_restore` untuk rollback bila terjadi kegagalan.
+3. **Google OAuth Live Domain Produksi**: Validasi klaim token (`aud`, `iss`, `exp`, `email_verified`) sudah teruji di unit test, namun alur sign-in live tetap memerlukan `NEXT_PUBLIC_GOOGLE_CLIENT_ID` aktif dan pengujian langsung dengan akun Google pada domain produksi.
 3. **Lupa Password Mandiri (Email/OTP)**: Saat ini diarahkan secara jujur ke `/help?q=keamanan` (jalur verifikasi Admin). Pemulihan mandiri lewat email/OTP menunggu keputusan dan integrasi layanan SMTP/OTP eksternal.
 4. **Reservasi Kode Unik Deposit Multi-Instance**: Reservasi kode unik sementara memakai cache in-memory proses Node (TTL 6 jam) agar DB ringan; aman untuk deployment single-instance, namun perlu dipindah ke Redis/tabel DB jika menggunakan arsitektur multi-instance/serverless tanpa sticky memory.
 5. **Katalog Starter Aktif (1–2 Judul)**: Karena `GET /api/ebooks` bersifat read-only, pastikan admin menandai minimal 1–2 judul eBook aktif sebagai `Starter` di `/corporate/ebooks` agar akun non-aktif tetap melihat katalog starter.

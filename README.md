@@ -1,8 +1,8 @@
 # ARUNIKA — Platform Komunitas Jaringan 3-Tahap
 
 > **Repositori:** https://github.com/holisahmad/arunika  
-> **Status Proyek:** Fase 1–7 + Fase Akhir Verifikasi Selesai & Di-Accept All (`typecheck` lolos, `npm test` **43/43** lolos, `npm run build` lolos 34 routes)  
-> **Arsitektur:** Next.js 15 (App Router) · React 19 · TypeScript · Prisma ORM · PostgreSQL 17 · Tailwind CSS
+> **Status Proyek:** Fase 1–7, Audit Keamanan/E2E/Backend, Member UX, Materi Marketing, Panel Keuangan, & Pratinjau eBook Selesai (Pra-Deploy)  
+> **Arsitektur:** Next.js 16.5.3 (App Router · Turbopack) · React 19 · TypeScript · Zod 4.6.7 · Prisma ORM 6 · PostgreSQL 17 · Tailwind CSS
 
 ---
 
@@ -28,7 +28,7 @@
    - **Profil, Keamanan, & Lock Rekening (Fase 4)**: `PATCH /api/profile` (kota & WA ternormalisasi), buat/ubah password dengan invalidasi sesi perangkat lain, blokir aksi sensitif saat impersonate, validasi bank/e-wallet Indonesia + row lock transaksi.
    - **Perpustakaan eBook & Reader (Fase 5)**: 2 eBook Starter gratis 30 hari untuk akun non-aktif, kuota fase 20/30/50 permanen setelah aktif/reset, halaman reader full-page WebP ber-watermark korporat + overlay `@username`, jalur PDF stream ditutup (`403`) untuk member, kelola & ranking admin di `/corporate/ebooks`.
    - **Help & Ruang Chat Admin (Fase 6)**: Satu workflow tiket terpadu (`/help`), otorisasi lampiran chat per tiket non-internal, dan ruang chat admin 3-kolom di `/corporate/chat` (inbox, percakapan + catatan internal + template cepat + shortcut keyboard, konteks member tersamar).
-   - **Panel Korporat (Fase 7)**: Pemisahan payload/settings per role, anti-race review deposit/WD, direktori member tersamar dengan cursor pagination, kontrol freeze/suspend/unlock beraudit.
+   - **Panel Korporat, Keuangan, & Marketing**: Pemisahan payload/settings per role, anti-race review deposit/WD, direktori member tersamar, kontrol freeze/suspend/unlock beraudit, **Panel Keuangan** (`/corporate/finance`) dengan rekonsiliasi Seimbang & ekspor CSV sesuai role, **Materi Presentasi** (`/marketing`), **Bagikan Pratinjau Terbatas eBook** (`/preview/[token]`), serta **Monitoring Kesehatan** (`GET /api/health`).
 
 ---
 
@@ -68,8 +68,8 @@
    ```bash
    npm run dev        # development server
    npm run typecheck  # tsc --noEmit
-   npm test           # 43/43 unit & integration tests
-   npm run build      # production build
+   npm test           # 88/88 unit & integration tests
+   npm run build      # production build (Next.js 16.5.3 Turbopack)
    ```
 
 ---
@@ -101,7 +101,18 @@ Folder berikut sengaja di-ignore di `.gitignore` agar repositori tetap ringan da
 4. **Reservasi Kode Unik Multi-Instance**: Reservasi kode unik deposit menggunakan cache in-memory Node (TTL 6 jam); aman untuk single-instance, perlu Redis/tabel DB bila dijalankan di arsitektur multi-instance/serverless.
 5. **Katalog Starter Aktif (1–2 Judul)**: Pastikan minimal 1–2 eBook berstatus aktif dan ditandai `Starter` di `/corporate/ebooks` karena `GET /api/ebooks` bersifat read-only.
 6. **Akun & Konfigurasi Produksi**: Buat akun admin/perusahaan/developer produksi yang baru (jangan memakai akun uji/seed lokal), set `JWT_SECRET` kuat, dan atur rekening bank serta QRIS resmi perusahaan di `/corporate` (karena fallback hardcoded sudah dihapus).
-7. **Sinkronisasi Schema & Backfill Saldo Pengembang saat Deploy**: Setelah deploy schema baru (`Wallet.developerBalance`, `WithdrawalSource.DEVELOPER`, `LedgerBucket.DEVELOPER_BALANCE`), jalankan `npm run db:push && npm run db:generate && npm run db:backfill-developer` satu kali di server target untuk merekonsiliasi riwayat `UNIQUE_CODE_IN` dan `WD_ADMIN_FEE_DEVELOPER_SHARE` secara idempoten.
+7. **Migrasi Database, Backup/Restore `pg_dump`, & Backfill Saat Deploy**:
+   - Baseline skema tersedia di `prisma/migrations/0001_baseline/`. Pada database produksi baru: jalankan `npx prisma migrate deploy`. Pada database yang sebelumnya disinkronkan lewat `db push`: tandai baseline dulu dengan `npx prisma migrate resolve --applied 0001_baseline`, lalu jalankan `npx prisma migrate deploy`.
+   - **Backup sebelum deploy/migrasi**:
+     ```bash
+     pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl -f "backup-arunika-$(date +%Y%m%d-%H%M%S).dump"
+     ```
+   - **Restore / Rollback bila terjadi kegagalan migrasi**:
+     ```bash
+     pg_restore --clean --if-exists --no-owner --no-acl -d "$DATABASE_URL" backup-arunika-YYYYMMDD-HHMMSS.dump
+     ```
+   - Setelah skema `Saldo Pengembang` diterapkan pertama kali, jalankan `npm run db:generate && npm run db:backfill-developer` satu kali secara idempoten.
+8. **Health Check Uptime**: Arahkan monitor uptime ke `GET /api/health` (mengembalikan `200` saat koneksi PostgreSQL sehat, `503` saat terputus, tanpa membocorkan secret/data user).
 
 ---
 

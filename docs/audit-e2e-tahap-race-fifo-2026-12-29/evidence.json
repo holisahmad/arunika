@@ -1,0 +1,163 @@
+{
+  "scenario1_stage2_to_3": {
+    "after5Slots": {
+      "status": "STAGE_2_QUALIFIED",
+      "currentStage": 2,
+      "withdrawable": 3000000,
+      "locked": 3000000,
+      "ebooks": 0
+    },
+    "after2ndReferral": {
+      "status": "STAGE_3_ACTIVE",
+      "currentStage": 3,
+      "stage2RefCount": 2,
+      "withdrawable": 3000000,
+      "locked": 3000000,
+      "ebooks": 50,
+      "dashboardStage": 3
+    }
+  },
+  "scenario2_stage3_reset_and_wd": {
+    "cyclesAfterReset": [
+      {
+        "cycleNumber": 1,
+        "status": "STAGE_3_COMPLETED",
+        "currentStage": 3,
+        "stage3RefCount": 4
+      },
+      {
+        "cycleNumber": 2,
+        "status": "RESET_AWAITING_DEPOSIT",
+        "currentStage": 0,
+        "stage3RefCount": 0
+      }
+    ],
+    "walletAfterReset": {
+      "withdrawable": 15500000,
+      "locked": 3000000
+    },
+    "wdBeforeRef5": {
+      "status": 400,
+      "error": "Syarat WD Tahap 3: minimal 5 referral Tahap 1."
+    },
+    "wdAfterRef5PostReset": {
+      "status": 200,
+      "reviewStatus": 200,
+      "grossAmount": 1000000,
+      "feeAmount": 100000,
+      "netAmount": 900000,
+      "devBalanceDelta": 20000,
+      "memberBWithdrawableAfterWd": 14500000,
+      "error": null
+    },
+    "reactivationDeposit": {
+      "postStatus": 200,
+      "reviewStatus": 200,
+      "cyclesAfterReact": [
+        {
+          "cycleNumber": 1,
+          "status": "STAGE_3_COMPLETED",
+          "currentStage": 3
+        },
+        {
+          "cycleNumber": 2,
+          "status": "STAGE_1_ACTIVE",
+          "currentStage": 1
+        }
+      ]
+    }
+  },
+  "scenario3_fifo_race": [
+    {
+      "round": 1,
+      "status1": 200,
+      "status2": 200,
+      "parentChildrenCount": 5,
+      "parentIsFull": true,
+      "actualChildRows": 1,
+      "parentWithdrawable": 1000000
+    },
+    {
+      "round": 2,
+      "status1": 200,
+      "status2": 200,
+      "parentChildrenCount": 5,
+      "parentIsFull": true,
+      "actualChildRows": 1,
+      "parentWithdrawable": 1000000
+    },
+    {
+      "round": 3,
+      "status1": 200,
+      "status2": 200,
+      "parentChildrenCount": 5,
+      "parentIsFull": true,
+      "actualChildRows": 1,
+      "parentWithdrawable": 1000000
+    }
+  ],
+  "scenario4_reconciliation": {
+    "overfullSlots": 0,
+    "negativeWallets": 0,
+    "developerReconciliation": {
+      "statusLabel": "Seimbang",
+      "isBalanced": true,
+      "wdMathDiff": 0,
+      "depositComponentDiff": 0,
+      "walletVsLedgerDiff": 0,
+      "negativeWalletCount": 0
+    },
+    "companyMainSeesUniqueCode": false,
+    "companyMainSeesActivation": false
+  },
+  "scenario5_visual": [
+    {
+      "route": "/dashboard",
+      "viewport": "414x896",
+      "scrollWidth": 414,
+      "innerWidth": 414,
+      "overflow": false,
+      "hasRawEnum": false
+    },
+    {
+      "route": "/dashboard",
+      "viewport": "1440x900",
+      "scrollWidth": 1425,
+      "innerWidth": 1440,
+      "overflow": false,
+      "hasRawEnum": false
+    },
+    {
+      "route": "/dashboard?tab=wallet",
+      "viewport": "414x896",
+      "scrollWidth": 414,
+      "innerWidth": 414,
+      "overflow": false,
+      "hasRawEnum": false
+    },
+    {
+      "route": "/dashboard?tab=wallet",
+      "viewport": "1440x900",
+      "scrollWidth": 1425,
+      "innerWidth": 1440,
+      "overflow": false,
+      "hasRawEnum": false
+    },
+    {
+      "route": "/corporate/finance",
+      "viewport": "414x896",
+      "scrollWidth": 414,
+      "innerWidth": 414,
+      "overflow": false,
+      "hasRawEnum": false
+    },
+    {
+      "route": "/corporate/finance",
+      "viewport": "1440x900",
+      "scrollWidth": 1425,
+      "innerWidth": 1440,
+      "overflow": false,
+      "hasRawEnum": false
+    }
+  ]
+}
