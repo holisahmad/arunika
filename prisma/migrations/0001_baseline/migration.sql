@@ -209,6 +209,7 @@ CREATE TABLE "PromoBatch" (
     "budgetUsedBeforeSnapshot" INTEGER NOT NULL,
     "status" "PromoBatchStatus" NOT NULL DEFAULT 'ACTIVE',
     "workerStatus" TEXT NOT NULL DEFAULT 'DONE',
+    "workerHeartbeatAt" TIMESTAMP(3),
     "failureReason" TEXT,
     "targetUserIdsJson" TEXT,
     "requiresSecondApproval" BOOLEAN NOT NULL DEFAULT false,

@@ -118,4 +118,14 @@ test("Auto-split memecah total >25 menjadi sub-batch <=25 dan label worker berba
   assert.ok(svc.includes("pg_advisory_xact_lock"));
   assert.ok(svc.includes("pg_try_advisory_lock"));
   assert.ok(svc.includes("cancelPromoProgram"));
+  assert.ok(svc.includes("PROMO_WORKER_STALE_MS"));
+  assert.ok(svc.includes("recoverStaleRunningBatches"));
+  assert.ok(svc.includes("workerHeartbeatAt"));
+
+  const apiRoute = fs.readFileSync(
+    path.join(process.cwd(), "src/app/api/corporate/promo/route.ts"),
+    "utf8"
+  );
+  assert.ok(apiRoute.includes("summaryOnly"));
+  assert.ok(apiRoute.includes("processPromoWorkerQueue({ maxSubBatches: 1 })"));
 });

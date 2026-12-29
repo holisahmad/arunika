@@ -170,12 +170,18 @@ export default function CorporatePromoPage() {
   } | null>(null);
 
   const fetchPromoData = useCallback(
-    async (opts?: { append?: boolean; cursor?: number; countOverride?: number }) => {
+    async (opts?: {
+      append?: boolean;
+      cursor?: number;
+      countOverride?: number;
+      summaryOnly?: boolean;
+    }) => {
       try {
         setLoadError(null);
         const count = opts?.countOverride ?? accountCountInput;
         const params = new URLSearchParams({
           requestedCount: String(count),
+          ...(opts?.summaryOnly ? { summaryOnly: "1" } : {}),
           q: searchQuery,
           status: statusFilter,
           cursor: String(opts?.cursor ?? 0),
@@ -191,17 +197,21 @@ export default function CorporatePromoPage() {
         }
         setRole(data.role);
         setActorId(data.actorId ?? "");
-        setBudget(data.budgetContext);
+        if (data.budgetContext !== undefined) {
+          setBudget(data.budgetContext);
+        }
         setBatches(data.batches ?? []);
         setPendingSecondWds(data.pendingSecondWds ?? []);
-        setTotalAccounts(data.totalAccounts ?? 0);
-        setNextCursor(data.nextCursor ?? null);
-        setReactivableCount(data.reactivableCount ?? 0);
-        setFifoDominance(data.fifoDominance ?? null);
-        if (opts?.append) {
-          setAccounts((prev) => [...prev, ...(data.accounts ?? [])]);
-        } else {
-          setAccounts(data.accounts ?? []);
+        if (!opts?.summaryOnly) {
+          setTotalAccounts(data.totalAccounts ?? 0);
+          setNextCursor(data.nextCursor ?? null);
+          setReactivableCount(data.reactivableCount ?? 0);
+          setFifoDominance(data.fifoDominance ?? null);
+          if (opts?.append) {
+            setAccounts((prev) => [...prev, ...(data.accounts ?? [])]);
+          } else {
+            setAccounts(data.accounts ?? []);
+          }
         }
       } catch (err) {
         setLoadError(
@@ -218,7 +228,7 @@ export default function CorporatePromoPage() {
     void fetchPromoData();
   }, [fetchPromoData]);
 
-  // Polling ringan hanya saat tab terlihat dan ada program dalam antrean/berjalan
+  // Polling ringan summaryOnly hanya saat tab terlihat dan ada program dalam antrean/berjalan
   useEffect(() => {
     const hasActiveJob = batches.some(
       (b) =>
@@ -235,7 +245,7 @@ export default function CorporatePromoPage() {
       }
       if (document.visibilityState === "visible") {
         timer = setInterval(() => {
-          void fetchPromoData();
+          void fetchPromoData({ summaryOnly: true });
         }, 2500);
       }
     };
@@ -779,20 +789,21 @@ export default function CorporatePromoPage() {
               </Card>
             )}
 
-            {/* REAKTIVASI & DAFTAR BATCH */}
-            {role === "DEVELOPER" && (
+            {/* REAKTIVASI & DAFTAR BATCH (ADMIN_MEMBER: READ-ONLY PROGRES) */}
+            {(role === "DEVELOPER" || role === "ADMIN_MEMBER") && (
               <Card padding="lg" className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-base font-bold text-zinc-900">
-                      Riwayat Batch Promosi
+                      Riwayat & Progres Program Promosi
                     </h2>
                     <p className="text-xs text-zinc-600">
-                      Penarikan hasil per batch memotong biaya admin 10% dan biaya
-                      bank WD, lalu mengkreditkan bersih ke Saldo Pengembang.
+                      {role === "DEVELOPER"
+                        ? "Penarikan hasil per batch memotong biaya admin 10% dan biaya bank WD, lalu mengkreditkan bersih ke Saldo Pengembang."
+                        : "Tampilan pantauan progres sub-batch (hanya baca). Pembuatan dan penarikan batch hanya dilakukan oleh Pengembang Sistem."}
                     </p>
                   </div>
-                  {reactivableCount > 0 && (
+                  {role === "DEVELOPER" && reactivableCount > 0 && (
                     <Button
                       variant="secondary"
                       onClick={handleReactivateBatch}
@@ -861,11 +872,16 @@ export default function CorporatePromoPage() {
                                   {b.processedCount}/{b.accountCount}
                                 </span>{" "}
                                 akun • Biaya aktual{" "}
-                                {rp(b.totalActualCost || b.totalEstimatedCost)} •
-                                Saldo siap WD:{" "}
-                                <span className="font-mono font-bold text-zinc-900">
-                                  {rp(b.withdrawableTotal)}
-                                </span>
+                                {rp(b.totalActualCost || b.totalEstimatedCost)}
+                                {role === "DEVELOPER" && (
+                                  <>
+                                    {" "}
+                                    • Saldo siap WD:{" "}
+                                    <span className="font-mono font-bold text-zinc-900">
+                                      {rp(b.withdrawableTotal)}
+                                    </span>
+                                  </>
+                                )}
                               </div>
                               {b.failureReason && (
                                 <div className="text-xs text-red-700 font-medium">
@@ -873,40 +889,42 @@ export default function CorporatePromoPage() {
                                 </div>
                               )}
                             </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              {canRetry && (
+                            {role === "DEVELOPER" && (
+                              <div className="flex flex-wrap items-center gap-2">
+                                {canRetry && (
+                                  <Button
+                                    variant="secondary"
+                                    onClick={() => handleRetryActivation(b)}
+                                    disabled={busyKey === `RETRY_BATCH_${b.id}`}
+                                    loading={busyKey === `RETRY_BATCH_${b.id}`}
+                                  >
+                                    Lanjutkan / Coba Ulang
+                                  </Button>
+                                )}
+                                {canCancel && (
+                                  <Button
+                                    variant="secondary"
+                                    onClick={() => handleCancelProgram(b)}
+                                    disabled={busyKey === `CANCEL_BATCH_${b.id}`}
+                                    loading={busyKey === `CANCEL_BATCH_${b.id}`}
+                                  >
+                                    Batalkan Sisa
+                                  </Button>
+                                )}
                                 <Button
                                   variant="secondary"
-                                  onClick={() => handleRetryActivation(b)}
-                                  disabled={busyKey === `RETRY_BATCH_${b.id}`}
-                                  loading={busyKey === `RETRY_BATCH_${b.id}`}
+                                  onClick={() => handleWithdrawBatch(b)}
+                                  disabled={
+                                    b.status !== "ACTIVE" ||
+                                    b.withdrawableTotal < 10_000 ||
+                                    busyKey === `WD_BATCH_${b.id}`
+                                  }
+                                  loading={busyKey === `WD_BATCH_${b.id}`}
                                 >
-                                  Lanjutkan / Coba Ulang
+                                  Tarik Hasil Batch
                                 </Button>
-                              )}
-                              {canCancel && (
-                                <Button
-                                  variant="secondary"
-                                  onClick={() => handleCancelProgram(b)}
-                                  disabled={busyKey === `CANCEL_BATCH_${b.id}`}
-                                  loading={busyKey === `CANCEL_BATCH_${b.id}`}
-                                >
-                                  Batalkan Sisa
-                                </Button>
-                              )}
-                              <Button
-                                variant="secondary"
-                                onClick={() => handleWithdrawBatch(b)}
-                                disabled={
-                                  b.status !== "ACTIVE" ||
-                                  b.withdrawableTotal < 10_000 ||
-                                  busyKey === `WD_BATCH_${b.id}`
-                                }
-                                loading={busyKey === `WD_BATCH_${b.id}`}
-                              >
-                                Tarik Hasil Batch
-                              </Button>
-                            </div>
+                              </div>
+                            )}
                           </div>
 
                           {b.subBatches.length > 1 && (

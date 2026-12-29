@@ -50,6 +50,7 @@ export async function GET(request: NextRequest) {
   }
 
   const sp = request.nextUrl.searchParams;
+  const summaryOnly = sp.get("summaryOnly") === "1";
   const requestedCount = Math.min(
     PROMO_MAX_PROGRAM_ACCOUNTS,
     Math.max(1, Number(sp.get("requestedCount") ?? 1) || 1)
@@ -62,70 +63,88 @@ export async function GET(request: NextRequest) {
 
   const isDeveloper = auth.session.role === UserRole.DEVELOPER;
 
-  const [budgetContext, batches, pendingSecondWds, totalStage1OpenSlots, promoStage1OpenSlots] =
-    await Promise.all([
-      getPromoBudgetContext(requestedCount),
-      prisma.promoBatch.findMany({
-        where: {
-          parentBatchId: null,
-          ...(isDeveloper
-            ? {}
-            : { status: PromoBatchStatus.PENDING_SECOND_APPROVAL }),
-        },
-        orderBy: { createdAt: "desc" },
-        take: 30,
-        include: {
-          creator: { select: { username: true } },
-          approvedBy: { select: { username: true } },
-          subBatches: {
-            orderBy: { subBatchIndex: "asc" },
-            select: {
-              id: true,
-              code: true,
-              subBatchIndex: true,
-              accountCount: true,
-              processedCount: true,
-              totalEstimatedCost: true,
-              totalActualCost: true,
-              status: true,
-              workerStatus: true,
-              failureReason: true,
-              activatedAt: true,
-            },
+  // Pastikan pekerjaan worker tetap maju secara terbatas (max 1 sub-batch) saat request/polling, serta ambil alih RUNNING basi
+  const activeJobCount = await prisma.promoBatch.count({
+    where: {
+      parentBatchId: null,
+      status: PromoBatchStatus.ACTIVE,
+      workerStatus: { in: ["QUEUED", "RUNNING"] },
+    },
+  });
+  if (activeJobCount > 0) {
+    await processPromoWorkerQueue({ maxSubBatches: 1 });
+    kickPromoWorkerAsync();
+  }
+
+  const [
+    budgetContext,
+    batches,
+    pendingSecondWds,
+    totalStage1OpenSlots,
+    promoStage1OpenSlots,
+  ] = await Promise.all([
+    isDeveloper ? getPromoBudgetContext(requestedCount) : Promise.resolve(null),
+    prisma.promoBatch.findMany({
+      where: {
+        parentBatchId: null,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+      include: {
+        creator: { select: { username: true } },
+        approvedBy: { select: { username: true } },
+        subBatches: {
+          orderBy: { subBatchIndex: "asc" },
+          select: {
+            id: true,
+            code: true,
+            subBatchIndex: true,
+            accountCount: true,
+            processedCount: true,
+            totalEstimatedCost: true,
+            totalActualCost: true,
+            status: true,
+            workerStatus: true,
+            failureReason: true,
+            activatedAt: true,
           },
         },
-      }),
-      prisma.withdrawal.findMany({
-        where: {
-          promoBatchId: { not: null },
-          status: WithdrawalStatus.PENDING,
-        },
-        orderBy: { createdAt: "desc" },
-        take: 20,
-        select: {
-          id: true,
-          promoBatchId: true,
-          grossAmount: true,
-          feeAmount: true,
-          bankFee: true,
-          netAmount: true,
-          bankSnapshotJson: true,
-          firstCheckedById: true,
-          createdAt: true,
-          user: { select: { username: true } },
-        },
-      }),
-      prisma.matrixSlot.count({ where: { stage: 1, isFull: false } }),
-      prisma.matrixSlot.count({
-        where: {
-          stage: 1,
-          isFull: false,
-          cycle: { user: { accountType: "PROMO" } },
-        },
-      }),
-    ]);
+      },
+    }),
+    prisma.withdrawal.findMany({
+      where: {
+        promoBatchId: { not: null },
+        status: WithdrawalStatus.PENDING,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: {
+        id: true,
+        promoBatchId: true,
+        grossAmount: true,
+        feeAmount: true,
+        bankFee: true,
+        netAmount: true,
+        bankSnapshotJson: true,
+        firstCheckedById: true,
+        createdAt: true,
+        user: { select: { username: true } },
+      },
+    }),
+    isDeveloper && !summaryOnly
+      ? prisma.matrixSlot.count({ where: { stage: 1, isFull: false } })
+      : Promise.resolve(0),
+    isDeveloper && !summaryOnly
+      ? prisma.matrixSlot.count({
+          where: {
+            stage: 1,
+            isFull: false,
+            cycle: { user: { accountType: "PROMO" } },
+          },
+        })
+      : Promise.resolve(0),
+  ]);
 
-  const batchIds = batches.map((b) => b.id);
   const subBatchParentMap = new Map<string, string>();
   const allBatchIdsForWallet: string[] = [];
   for (const b of batches) {
@@ -137,18 +156,8 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // Resume otomatis worker bila ada program aktif yang tertinggal antrean pasca-restart
-  const hasActiveWorkerWork = batches.some(
-    (b) =>
-      b.status === PromoBatchStatus.ACTIVE &&
-      (b.workerStatus === "QUEUED" || b.workerStatus === "RUNNING")
-  );
-  if (hasActiveWorkerWork) {
-    kickPromoWorkerAsync();
-  }
-
   const promoWallets =
-    isDeveloper && allBatchIdsForWallet.length > 0
+    isDeveloper && !summaryOnly && allBatchIdsForWallet.length > 0
       ? await prisma.user.findMany({
           where: {
             accountType: "PROMO",
@@ -202,7 +211,7 @@ export async function GET(request: NextRequest) {
   let nextCursor: number | null = null;
   let reactivableCount = 0;
 
-  if (isDeveloper) {
+  if (isDeveloper && !summaryOnly) {
     const where: Prisma.UserWhereInput = {
       accountType: "PROMO",
       ...(batchIdFilter ? { promoBatchId: batchIdFilter } : {}),
@@ -287,15 +296,19 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     role: auth.session.role,
     actorId: auth.session.userId,
+    summaryOnly,
     budgetContext,
-    fifoDominance: {
-      totalStage1OpenSlots,
-      promoStage1OpenSlots,
-      promoSharePct:
-        totalStage1OpenSlots > 0
-          ? Math.round((promoStage1OpenSlots / totalStage1OpenSlots) * 100)
-          : 0,
-    },
+    fifoDominance:
+      isDeveloper && !summaryOnly
+        ? {
+            totalStage1OpenSlots,
+            promoStage1OpenSlots,
+            promoSharePct:
+              totalStage1OpenSlots > 0
+                ? Math.round((promoStage1OpenSlots / totalStage1OpenSlots) * 100)
+                : 0,
+          }
+        : null,
     batches: batches.map((b) => ({
       id: b.id,
       code: b.code,
@@ -303,7 +316,7 @@ export async function GET(request: NextRequest) {
       accountCount: b.accountCount,
       processedCount: b.processedCount,
       subBatchTotal: b.subBatchTotal,
-      perAccountCost: b.perAccountCost,
+      perAccountCost: isDeveloper ? b.perAccountCost : 0,
       totalEstimatedCost: b.totalEstimatedCost,
       totalActualCost: b.totalActualCost,
       status: b.status,
@@ -315,7 +328,7 @@ export async function GET(request: NextRequest) {
       firstCheckedById: b.firstCheckedById,
       creatorUsername: b.creator.username,
       approvedByUsername: b.approvedBy?.username ?? null,
-      withdrawableTotal: batchWithdrawableMap.get(b.id) ?? 0,
+      withdrawableTotal: isDeveloper ? batchWithdrawableMap.get(b.id) ?? 0 : 0,
       createdAt: b.createdAt.toISOString(),
       activatedAt: b.activatedAt?.toISOString() ?? null,
       subBatches: b.subBatches.map((s) => ({

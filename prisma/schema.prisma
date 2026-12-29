@@ -325,6 +325,7 @@ model PromoBatch {
   budgetUsedBeforeSnapshot Int
   status                   PromoBatchStatus @default(ACTIVE)
   workerStatus             String           @default("DONE")
+  workerHeartbeatAt        DateTime?
   failureReason            String?
   targetUserIdsJson        String?
   requiresSecondApproval   Boolean          @default(false)

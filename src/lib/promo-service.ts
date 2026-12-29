@@ -31,6 +31,43 @@ import { LARGE_WD_THRESHOLD } from "./anti-fraud";
 
 const PROMO_BUDGET_LOCK_KEY = 928374651;
 const PROMO_WORKER_LOCK_KEY = 928374652;
+export const PROMO_WORKER_STALE_MS = 180_000; // 3 menit tanpa heartbeat dianggap basi
+
+async function touchWorkerHeartbeat(batchId: string, parentBatchId?: string | null) {
+  const now = new Date();
+  await prisma.promoBatch.update({
+    where: { id: batchId },
+    data: { workerHeartbeatAt: now },
+  });
+  if (parentBatchId) {
+    await prisma.promoBatch.update({
+      where: { id: parentBatchId },
+      data: { workerHeartbeatAt: now },
+    });
+  }
+}
+
+export async function recoverStaleRunningBatches(
+  staleMs = PROMO_WORKER_STALE_MS
+) {
+  const cutoff = new Date(Date.now() - staleMs);
+  const res = await prisma.promoBatch.updateMany({
+    where: {
+      status: PromoBatchStatus.ACTIVE,
+      workerStatus: "RUNNING",
+      OR: [
+        { workerHeartbeatAt: { lt: cutoff } },
+        { workerHeartbeatAt: null, updatedAt: { lt: cutoff } },
+      ],
+    },
+    data: {
+      workerStatus: "QUEUED",
+      workerHeartbeatAt: null,
+      failureReason: null,
+    },
+  });
+  return res.count;
+}
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
 
@@ -370,6 +407,7 @@ async function activatePromoBatchInternal(
       },
     });
     await syncBatchAndParentTotals(batch.id);
+    await touchWorkerHeartbeat(batch.id, batch.parentBatchId);
   }
 
   const finalSync = await syncBatchAndParentTotals(batch.id);
@@ -379,6 +417,7 @@ async function activatePromoBatchInternal(
       data: {
         status: PromoBatchStatus.ACTIVE,
         workerStatus: "DONE",
+        workerHeartbeatAt: new Date(),
         failureReason: null,
         totalActualCost: finalSync.actualTotalCost,
         processedCount: finalSync.approvedCount,
@@ -398,125 +437,156 @@ async function activatePromoBatchInternal(
  * Memproses sub-batch (maks. 25 akun) satu per satu berdasarkan urutan subBatchIndex
  * agar antrean FIFO deterministik, tahan restart, dan ringan bagi server.
  */
-export async function processPromoWorkerQueue(opts?: { maxSubBatches?: number }) {
-  const lockRows = await prisma.$queryRaw<Array<{ locked: boolean }>>`
-    SELECT pg_try_advisory_lock(${PROMO_WORKER_LOCK_KEY}) AS locked
-  `;
-  if (!lockRows[0]?.locked) {
-    return { busy: true, processedSubBatches: 0 };
-  }
+let inProcessWorkerLock = false;
 
-  let processedSubBatches = 0;
-  const maxSteps = opts?.maxSubBatches ?? 100;
+export async function processPromoWorkerQueue(opts?: {
+  maxSubBatches?: number;
+  staleMs?: number;
+}) {
+  if (inProcessWorkerLock) {
+    return { busy: true, processedSubBatches: 0, recoveredStaleCount: 0 };
+  }
+  inProcessWorkerLock = true;
 
   try {
-    const gwCfg = await getGatewayRuntimeConfig();
+    const lockRows = await prisma.$queryRaw<Array<{ locked: boolean }>>`
+      SELECT pg_try_advisory_lock(${PROMO_WORKER_LOCK_KEY}) AS locked
+    `;
+    if (!lockRows[0]?.locked) {
+      return { busy: true, processedSubBatches: 0, recoveredStaleCount: 0 };
+    }
 
-    while (processedSubBatches < maxSteps) {
-      const parent = await prisma.promoBatch.findFirst({
-        where: {
-          parentBatchId: null,
-          status: PromoBatchStatus.ACTIVE,
-          workerStatus: { in: ["QUEUED", "RUNNING"] },
-        },
-        orderBy: { createdAt: "asc" },
-        select: { id: true, approvedById: true, creatorId: true },
-      });
-      if (!parent) break;
+    let processedSubBatches = 0;
+    let recoveredStaleCount = 0;
+    const maxSteps = opts?.maxSubBatches ?? 100;
 
-      const nextSub = await prisma.promoBatch.findFirst({
-        where: {
-          parentBatchId: parent.id,
-          status: PromoBatchStatus.ACTIVE,
-          workerStatus: { in: ["RUNNING", "QUEUED"] },
-        },
-        orderBy: { subBatchIndex: "asc" },
-      });
+    try {
+      recoveredStaleCount = await recoverStaleRunningBatches(
+        opts?.staleMs ?? PROMO_WORKER_STALE_MS
+      );
+      const gwCfg = await getGatewayRuntimeConfig();
 
-      if (!nextSub) {
-        // Cek apakah seluruh sub-batch sudah selesai (atau ada yang FAILED/CANCELLED)
-        const remainingBad = await prisma.promoBatch.count({
+      while (processedSubBatches < maxSteps) {
+        const parent = await prisma.promoBatch.findFirst({
           where: {
-            parentBatchId: parent.id,
-            workerStatus: { in: ["FAILED", "QUEUED", "RUNNING"] },
+            parentBatchId: null,
+            status: PromoBatchStatus.ACTIVE,
+            workerStatus: { in: ["QUEUED", "RUNNING"] },
           },
+          orderBy: { createdAt: "asc" },
+          select: { id: true, approvedById: true, creatorId: true },
         });
-        if (remainingBad === 0) {
-          await prisma.promoBatch.update({
-            where: { id: parent.id },
-            data: {
-              workerStatus: "DONE",
-              failureReason: null,
-              activatedAt: new Date(),
-            },
-          });
-        }
-        break;
-      }
+        if (!parent) break;
 
-      await prisma.promoBatch.update({
-        where: { id: parent.id },
-        data: { workerStatus: "RUNNING", failureReason: null },
-      });
-      await prisma.promoBatch.update({
-        where: { id: nextSub.id },
-        data: { workerStatus: "RUNNING", failureReason: null },
-      });
-
-      const actorId = parent.approvedById ?? parent.creatorId;
-      try {
-        await activatePromoBatchInternal(
-          nextSub.id,
-          actorId,
-          gwCfg.depositBankFee
-        );
-        processedSubBatches += 1;
-
-        const stillPending = await prisma.promoBatch.count({
+        const nextSub = await prisma.promoBatch.findFirst({
           where: {
             parentBatchId: parent.id,
             status: PromoBatchStatus.ACTIVE,
-            workerStatus: { in: ["QUEUED", "RUNNING", "FAILED"] },
+            workerStatus: { in: ["RUNNING", "QUEUED"] },
           },
+          orderBy: { subBatchIndex: "asc" },
         });
-        if (stillPending === 0) {
-          await prisma.promoBatch.update({
-            where: { id: parent.id },
-            data: {
-              workerStatus: "DONE",
-              failureReason: null,
-              activatedAt: new Date(),
+
+        if (!nextSub) {
+          // Cek apakah seluruh sub-batch sudah selesai (atau ada yang FAILED/CANCELLED)
+          const remainingBad = await prisma.promoBatch.count({
+            where: {
+              parentBatchId: parent.id,
+              workerStatus: { in: ["FAILED", "QUEUED", "RUNNING"] },
             },
           });
+          if (remainingBad === 0) {
+            await prisma.promoBatch.update({
+              where: { id: parent.id },
+              data: {
+                workerStatus: "DONE",
+                workerHeartbeatAt: new Date(),
+                failureReason: null,
+                activatedAt: new Date(),
+              },
+            });
+          }
+          break;
         }
-      } catch (err) {
-        const msg =
-          err instanceof Error
-            ? err.message
-            : "Terjadi kesalahan saat mengaktifkan sub-batch promosi.";
-        await syncBatchAndParentTotals(nextSub.id);
-        await prisma.promoBatch.update({
-          where: { id: nextSub.id },
-          data: {
-            workerStatus: "FAILED",
-            failureReason: msg,
-          },
-        });
+
+        const leaseAt = new Date();
         await prisma.promoBatch.update({
           where: { id: parent.id },
           data: {
-            workerStatus: "FAILED",
-            failureReason: `Sub-batch #${nextSub.subBatchIndex} gagal: ${msg}`,
+            workerStatus: "RUNNING",
+            workerHeartbeatAt: leaseAt,
+            failureReason: null,
           },
         });
-        break;
-      }
-    }
-  } finally {
-    await prisma.$queryRaw`SELECT pg_advisory_unlock(${PROMO_WORKER_LOCK_KEY})`;
-  }
+        await prisma.promoBatch.update({
+          where: { id: nextSub.id },
+          data: {
+            workerStatus: "RUNNING",
+            workerHeartbeatAt: leaseAt,
+            failureReason: null,
+          },
+        });
 
-  return { busy: false, processedSubBatches };
+        const actorId = parent.approvedById ?? parent.creatorId;
+        try {
+          await activatePromoBatchInternal(
+            nextSub.id,
+            actorId,
+            gwCfg.depositBankFee
+          );
+          processedSubBatches += 1;
+
+          const stillPending = await prisma.promoBatch.count({
+            where: {
+              parentBatchId: parent.id,
+              status: PromoBatchStatus.ACTIVE,
+              workerStatus: { in: ["QUEUED", "RUNNING", "FAILED"] },
+            },
+          });
+          if (stillPending === 0) {
+            await prisma.promoBatch.update({
+              where: { id: parent.id },
+              data: {
+                workerStatus: "DONE",
+                workerHeartbeatAt: new Date(),
+                failureReason: null,
+                activatedAt: new Date(),
+              },
+            });
+          }
+        } catch (err) {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : "Terjadi kesalahan saat mengaktifkan sub-batch promosi.";
+          await syncBatchAndParentTotals(nextSub.id);
+          await prisma.promoBatch.update({
+            where: { id: nextSub.id },
+            data: {
+              workerStatus: "FAILED",
+              workerHeartbeatAt: new Date(),
+              failureReason: msg,
+            },
+          });
+          await prisma.promoBatch.update({
+            where: { id: parent.id },
+            data: {
+              workerStatus: "FAILED",
+              workerHeartbeatAt: new Date(),
+              failureReason: `Sub-batch #${nextSub.subBatchIndex} gagal: ${msg}`,
+            },
+          });
+          break;
+        }
+      }
+    } finally {
+      await prisma.$queryRaw`SELECT pg_advisory_unlock(${PROMO_WORKER_LOCK_KEY})`;
+    }
+
+    return { busy: false, processedSubBatches, recoveredStaleCount };
+  } finally {
+    inProcessWorkerLock = false;
+  }
 }
 
 export function kickPromoWorkerAsync() {
@@ -598,10 +668,20 @@ export async function cancelPromoProgram(params: {
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PROMO_BUDGET_LOCK_KEY})`;
 
+    const staleCutoff = new Date(Date.now() - PROMO_WORKER_STALE_MS);
     await tx.promoBatch.updateMany({
       where: {
         parentBatchId: parent.id,
-        workerStatus: { in: ["PENDING_APPROVAL", "QUEUED", "FAILED"] },
+        OR: [
+          { workerStatus: { in: ["PENDING_APPROVAL", "QUEUED", "FAILED"] } },
+          {
+            workerStatus: "RUNNING",
+            OR: [
+              { workerHeartbeatAt: { lt: staleCutoff } },
+              { workerHeartbeatAt: null, updatedAt: { lt: staleCutoff } },
+            ],
+          },
+        ],
       },
       data: {
         status: PromoBatchStatus.CANCELLED,
@@ -788,6 +868,8 @@ async function createPromoBatchLocked(params: {
     if (runWorkerInline) {
       await processPromoWorkerQueue();
     } else {
+      // Proses maksimal 1 sub-batch langsung pada request (aman di serverless), sisanya diteruskan async & saat polling
+      await processPromoWorkerQueue({ maxSubBatches: 1 });
       kickPromoWorkerAsync();
     }
   }
@@ -909,6 +991,8 @@ export async function approveSecondPromoBatch(params: {
   if (runWorkerInline) {
     await processPromoWorkerQueue();
   } else {
+    // Proses maksimal 1 sub-batch langsung pada request persetujuan (aman di serverless), sisanya diteruskan async & saat polling
+    await processPromoWorkerQueue({ maxSubBatches: 1 });
     kickPromoWorkerAsync();
   }
   return prisma.promoBatch.findUniqueOrThrow({ where: { id: lockResult.batchId } });
