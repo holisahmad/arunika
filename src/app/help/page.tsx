@@ -63,10 +63,10 @@ const FAQ_CATEGORIES = [
   },
   {
     id: "keamanan",
-    title: "Keamanan Akun & Anti-Penipuan",
-    keywords: "keamanan aman password freeze suspend penipuan",
+    title: "Keamanan Akun, Lupa Password & Anti-Penipuan",
+    keywords: "keamanan aman password lupa reset freeze suspend penipuan admin leader",
     answer:
-      "Jangan pernah memberikan password atau kode masuk kepada siapa pun, termasuk pihak yang mengaku Admin. Admin resmi hanya berkomunikasi lewat Chat Admin di dalam aplikasi.",
+      "Jika lupa password dan tidak bisa login, hubungi Admin Member melalui WhatsApp resmi atau Leader terverifikasi untuk verifikasi identitas. Admin akan menerbitkan password sementara (berlaku 24 jam, tampil satu kali), dan Anda wajib langsung membuat password baru setelah login. Jangan pernah membagikan password kepada siapa pun.",
   },
 ];
 

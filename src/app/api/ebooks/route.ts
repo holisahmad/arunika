@@ -47,7 +47,12 @@ export async function GET() {
     }),
     prisma.ebookReadProgress.findMany({
       where: { userId: session.userId },
-      select: { ebookId: true, maxPageReached: true, maxPercent: true },
+      select: {
+        ebookId: true,
+        maxPageReached: true,
+        maxPercent: true,
+        lastReadAt: true,
+      },
     }),
   ]);
 
@@ -57,7 +62,11 @@ export async function GET() {
   const progressMap = new Map(
     userProgressRows.map((p) => [
       p.ebookId,
-      { maxPageReached: p.maxPageReached, maxPercent: p.maxPercent },
+      {
+        maxPageReached: p.maxPageReached,
+        maxPercent: p.maxPercent,
+        lastReadAt: p.lastReadAt.toISOString(),
+      },
     ])
   );
 
@@ -156,6 +165,7 @@ export async function GET() {
             uniqueReaders: countMap.get(a.ebook.id) ?? 0,
             lastPageReached: prog?.maxPageReached ?? 0,
             maxPercent: prog?.maxPercent ?? 0,
+            lastReadAt: prog?.lastReadAt ?? null,
           };
         })
         .filter(Boolean),
@@ -206,6 +216,7 @@ export async function GET() {
         uniqueReaders: countMap.get(b.id) ?? 0,
         lastPageReached: prog?.maxPageReached ?? 0,
         maxPercent: prog?.maxPercent ?? 0,
+        lastReadAt: prog?.lastReadAt ?? null,
       };
     }),
     viewer,

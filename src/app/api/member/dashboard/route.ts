@@ -30,6 +30,7 @@ export async function GET() {
     ledgerEntries,
     ebookCount,
     starterCount,
+    readLogs,
   ] = await Promise.all([
     prisma.user.findUnique({
       where: { id: session.userId },
@@ -192,6 +193,19 @@ export async function GET() {
     }),
     prisma.userEbookAllocation.count({ where: { userId: session.userId } }),
     prisma.ebook.count({ where: { isStarter: true, isActive: true } }),
+    prisma.ebookReadProgress.findMany({
+      where: { userId: session.userId, ebook: { isActive: true } },
+      orderBy: { lastReadAt: "desc" },
+      take: 3,
+      select: {
+        ebookId: true,
+        maxPageReached: true,
+        totalPages: true,
+        maxPercent: true,
+        lastReadAt: true,
+        ebook: { select: { title: true } },
+      },
+    }),
   ]);
 
   if (!user || user.isSuspended) {
@@ -274,5 +288,13 @@ export async function GET() {
     })),
     ledgerEntries,
     ebookCount,
+    readLogs: readLogs.map((r) => ({
+      ebookId: r.ebookId,
+      title: r.ebook.title,
+      lastPageReached: r.maxPageReached,
+      totalPages: r.totalPages,
+      maxPercent: r.maxPercent,
+      lastReadAt: r.lastReadAt.toISOString(),
+    })),
   });
 }

@@ -128,7 +128,7 @@ export function DepositTab({
             <button
               type="button"
               onClick={() => setProofFile(null)}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#DC2626] hover:underline"
+              className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-xs font-semibold text-[#DC2626] hover:bg-red-50 transition"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Hapus

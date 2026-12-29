@@ -425,6 +425,7 @@ function MemberDashboardInner() {
           onGoDeposit={() => navigateTab("deposit")}
           onGoNetwork={() => navigateTab("network")}
           onGoWd={() => navigateTab("wallet")}
+          onGoProfile={() => navigateTab("profile")}
           onOpenChat={handleOpenHelpChat}
           onCopyReferral={handleCopyReferral}
           copiedReferral={copiedRef}

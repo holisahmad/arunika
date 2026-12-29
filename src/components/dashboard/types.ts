@@ -121,4 +121,12 @@ export interface DashboardData {
     createdAt: string;
   }>;
   ebookCount: number;
+  readLogs?: Array<{
+    ebookId: string;
+    title: string;
+    lastPageReached: number;
+    totalPages: number;
+    maxPercent: number;
+    lastReadAt: string;
+  }>;
 }

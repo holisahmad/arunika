@@ -27,6 +27,7 @@ interface EbookItem {
   uniqueReaders?: number;
   lastPageReached?: number;
   maxPercent?: number;
+  lastReadAt?: string | null;
 }
 
 interface AccessContext {
@@ -219,6 +220,51 @@ export default function EbooksPage() {
               : "Fase 2: maks. 30 · Fase 3: maks. 50"}
           </p>
         </DarkCard>
+
+        {/* RECENT READ LOGS (NEWEST FIRST) */}
+        {(() => {
+          const recentReads = ebooks
+            .filter((b) => b.canRead && b.lastReadAt && (b.lastPageReached ?? 0) > 0)
+            .sort(
+              (a, b) =>
+                new Date(b.lastReadAt || 0).getTime() -
+                new Date(a.lastReadAt || 0).getTime()
+            )
+            .slice(0, 3);
+          if (recentReads.length === 0) return null;
+          return (
+            <Card padding="md" className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#991B1B]">
+                  LOG BACA TERAKHIR
+                </div>
+                <span className="text-[11px] text-zinc-400">Terbaru di atas</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                {recentReads.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={`/ebooks/${item.id}/read`}
+                    className="min-h-[44px] rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] hover:bg-zinc-100 p-3 flex items-center justify-between gap-3 transition"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-zinc-900 truncate">
+                        {item.title}
+                      </div>
+                      <div className="text-[11px] text-zinc-500 mt-0.5 tabular-nums">
+                        Hal. {item.lastPageReached}/{item.pageCount || "?"} ·{" "}
+                        {item.maxPercent}%
+                      </div>
+                    </div>
+                    <span className="shrink-0 text-xs font-semibold text-[#DC2626]">
+                      Lanjut
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </Card>
+          );
+        })()}
 
         {/* PHASE TABS + SEARCH + SORT */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">

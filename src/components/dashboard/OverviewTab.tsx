@@ -1,8 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Circle, Lock } from "lucide-react";
+import { ArrowRight, BookOpen, CheckCircle2, Circle, Compass, Lock } from "lucide-react";
 import { Card, DarkCard } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -10,10 +10,13 @@ import { MoneyText } from "@/components/ui/MoneyText";
 import { SlotProgress } from "@/components/ui/SlotProgress";
 import { StatusBanner } from "@/components/ui/StatusBanner";
 import { DashboardBannerSlider } from "@/components/DashboardBannerSlider";
+import { computeWalletSummary } from "@/lib/dashboard-helpers";
 import {
-  computeWalletSummary,
-  mergeAndSortActivities,
-} from "@/lib/dashboard-helpers";
+  buildMemberJourneySummary,
+  buildOnboardingChecklist,
+  JourneyActionType,
+  mergeMemberActivities,
+} from "@/lib/member-onboarding";
 import {
   DashboardData,
   formatCycleStatusId,
@@ -26,6 +29,7 @@ interface OverviewTabProps {
   onGoDeposit: () => void;
   onGoNetwork: () => void;
   onGoWd: () => void;
+  onGoProfile: () => void;
   onOpenChat: () => void;
   onCopyReferral: () => void;
   copiedReferral: boolean;
@@ -44,10 +48,36 @@ export function OverviewTab({
   onGoDeposit,
   onGoNetwork,
   onGoWd,
+  onGoProfile,
   onOpenChat,
   onCopyReferral,
   copiedReferral,
 }: OverviewTabProps) {
+  const [hasSharedReferral, setHasSharedReferral] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (
+        typeof window !== "undefined" &&
+        window.localStorage.getItem(`arunika_shared_ref_${data.user.id}`) === "1"
+      ) {
+        setHasSharedReferral(true);
+      }
+    } catch {
+      // ignore storage error
+    }
+  }, [data.user.id]);
+
+  useEffect(() => {
+    if (copiedReferral) {
+      setHasSharedReferral(true);
+      try {
+        window.localStorage.setItem(`arunika_shared_ref_${data.user.id}`, "1");
+      } catch {
+        // ignore storage error
+      }
+    }
+  }, [copiedReferral, data.user.id]);
   const rawStage = data.activeCycle?.currentStage ?? 0;
   const cycleStatus = data.activeCycle?.status || "REGISTERED_UNPAID";
   const isResetAwaiting = cycleStatus === "RESET_AWAITING_DEPOSIT";
@@ -97,10 +127,16 @@ export function OverviewTab({
 
   const paidReferrals = data.paidReferralCount;
 
-  const recentActivities = mergeAndSortActivities(
-    { deposits: data.deposits, withdrawals: data.withdrawals },
-    4
+  const recentActivities = mergeMemberActivities(
+    {
+      deposits: data.deposits,
+      withdrawals: data.withdrawals,
+      ledgerEntries: data.ledgerEntries,
+      readLogs: data.readLogs,
+    },
+    5
   ).map((act) => ({
+    id: act.id,
     title: act.title,
     time:
       act.ts > 0
@@ -113,6 +149,41 @@ export function OverviewTab({
           })
         : "Terbaru",
   }));
+
+  const lastRead = data.readLogs?.[0] ?? null;
+  const hasRejectedDeposit =
+    data.deposits[0]?.status === "REJECTED" && !hasPendingDeposit;
+
+  const journeyInput = {
+    city: data.user.city,
+    waNumber: data.user.waNumber,
+    hasLockedBank: Boolean(data.bankAccount?.isLocked),
+    hasReadEbook: Boolean(lastRead),
+    lastReadTitle: lastRead?.title ?? null,
+    cycleNumber,
+    cycleStatus,
+    currentStage: rawStage,
+    filledSlots: filledCount,
+    hasPendingDeposit,
+    hasRejectedDeposit,
+    paidReferralCount: paidReferrals,
+    totalReferralCount: data.user.referrals.length,
+    hasSharedReferral,
+    readyWdTotal,
+    isWdFrozen: data.user.isWdFrozen,
+    latestEventTitle: recentActivities[0]?.title ?? null,
+  };
+
+  const journeySummary = buildMemberJourneySummary(journeyInput);
+  const onboarding = buildOnboardingChecklist(journeyInput);
+
+  function handleJourneyAction(actionType: JourneyActionType) {
+    if (actionType === "deposit") onGoDeposit();
+    else if (actionType === "profile") onGoProfile();
+    else if (actionType === "wallet") onGoWd();
+    else if (actionType === "network") onGoNetwork();
+    else if (actionType === "help") onOpenChat();
+  }
 
   const ebookQuota = getEbookQuotaForStage(stage);
   const starterCount = data.starterCount ?? 2;
@@ -200,6 +271,135 @@ export function OverviewTab({
         starterCount={starterCount}
         ebookStageQuota={ebookQuota}
       />
+
+      {/* 3-POINT JOURNEY SUMMARY: DI MANA · APA TERJADI · LANGKAH BERIKUTNYA */}
+      <Card padding="md" className="border-zinc-200 bg-white">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-start">
+          <div className="space-y-1">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+              Posisi Anda Sekarang
+            </div>
+            <div className="text-sm font-bold text-zinc-900">
+              {journeySummary.whereAmI}
+            </div>
+          </div>
+          <div className="space-y-1">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+              Aktivitas Terbaru
+            </div>
+            <div className="text-xs text-zinc-700 leading-relaxed">
+              {journeySummary.whatHappened}
+            </div>
+          </div>
+          <div className="space-y-2 md:border-l md:border-zinc-100 md:pl-4">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#991B1B] inline-flex items-center gap-1">
+              <Compass className="w-3.5 h-3.5" />
+              Langkah Berikutnya
+            </div>
+            <div className="text-xs font-semibold text-zinc-900">
+              {journeySummary.nextStep.title}
+            </div>
+            {journeySummary.nextStep.actionType === "ebooks" ? (
+              <Link
+                href="/ebooks"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#DC2626] text-white text-xs font-semibold hover:bg-[#991B1B] transition"
+              >
+                {journeySummary.nextStep.actionLabel}
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            ) : (
+              <Button
+                size="sm"
+                onClick={() =>
+                  handleJourneyAction(journeySummary.nextStep.actionType)
+                }
+              >
+                {journeySummary.nextStep.actionLabel}
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Button>
+            )}
+          </div>
+        </div>
+      </Card>
+
+      {/* CONTEXTUAL ONBOARDING CHECKLIST (Hanya tampil bila masih ada langkah yang belum selesai) */}
+      {!onboarding.allCompleted && (
+        <Card padding="lg" className="space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#991B1B]">
+                PANDUAN MEMULAI
+              </div>
+              <h2 className="font-heading text-base md:text-lg font-bold text-zinc-900">
+                Checklist Persiapan Member ({onboarding.completedCount}/
+                {onboarding.totalCount})
+              </h2>
+            </div>
+            <Badge tone="netral">
+              {onboarding.totalCount - onboarding.completedCount} langkah lagi
+            </Badge>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {onboarding.items.map((item) => (
+              <div
+                key={item.id}
+                className={`rounded-xl border p-3 flex items-start justify-between gap-3 ${
+                  item.done
+                    ? "border-emerald-200 bg-emerald-50/50"
+                    : "border-[#E5E7EB] bg-[#FAFAFA]"
+                }`}
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  {item.done ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  ) : (
+                    <Circle className="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5" />
+                  )}
+                  <div className="min-w-0">
+                    <div
+                      className={`text-xs font-bold ${
+                        item.done
+                          ? "text-emerald-900 line-through"
+                          : "text-zinc-900"
+                      }`}
+                    >
+                      {item.title}
+                    </div>
+                    <p className="text-[11px] text-zinc-500 mt-0.5 leading-relaxed">
+                      {item.description}
+                    </p>
+                  </div>
+                </div>
+                {!item.done &&
+                  (item.actionType === "ebooks" ? (
+                    <Link
+                      href="/ebooks"
+                      className="shrink-0 inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg bg-white border border-zinc-200 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition"
+                    >
+                      {item.actionLabel}
+                    </Link>
+                  ) : item.id === "share_referral" ? (
+                    <button
+                      type="button"
+                      onClick={onCopyReferral}
+                      className="shrink-0 inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg bg-white border border-zinc-200 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition"
+                    >
+                      {item.actionLabel}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleJourneyAction(item.actionType)}
+                      className="shrink-0 inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg bg-white border border-zinc-200 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition"
+                    >
+                      {item.actionLabel}
+                    </button>
+                  ))}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* BENTO TOP: DARK WALLET + 5 SLOT PROGRESS */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
@@ -400,8 +600,8 @@ export function OverviewTab({
             </p>
           ) : (
             <div className="divide-y divide-zinc-100">
-              {recentActivities.map((act, idx) => (
-                <div key={idx} className="py-2.5 first:pt-0 last:pb-0">
+              {recentActivities.map((act) => (
+                <div key={act.id} className="py-2.5 first:pt-0 last:pb-0">
                   <div className="text-sm font-semibold text-zinc-900">
                     {act.title}
                   </div>
@@ -439,13 +639,30 @@ export function OverviewTab({
               ? "Gratis 30 hari sejak akun dibuat. Katalog lain terkunci sampai aktivasi Tahap 1."
               : `Kuota fase: ${ebookQuota} judul. Akses tetap aktif setelah reset.`}
           </p>
+          {lastRead && (
+            <p className="text-xs text-white/90 pt-1">
+              Terakhir dibaca: <strong>{lastRead.title}</strong> (Hal.{" "}
+              {lastRead.lastPageReached}/{lastRead.totalPages || "?"}, {lastRead.maxPercent}%)
+            </p>
+          )}
         </div>
-        <Link
-          href="/ebooks"
-          className="inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-xl bg-white text-[#991B1B] text-sm font-bold hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white transition shrink-0"
-        >
-          {isUnpaid ? "Baca Sekarang" : "Buka eBook"}
-        </Link>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          {lastRead && (
+            <Link
+              href={`/ebooks/${lastRead.ebookId}/read`}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-bold hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white transition"
+            >
+              <BookOpen className="w-4 h-4" />
+              Lanjut Baca
+            </Link>
+          )}
+          <Link
+            href="/ebooks"
+            className="inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-xl bg-white text-[#991B1B] text-sm font-bold hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white transition"
+          >
+            {isUnpaid ? "Baca Sekarang" : "Buka eBook"}
+          </Link>
+        </div>
       </div>
     </div>
   );
