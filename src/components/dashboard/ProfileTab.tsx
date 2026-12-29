@@ -295,8 +295,8 @@ export function ProfileTab({
 
       {logoutErr && <StatusBanner tone="error" description={logoutErr} />}
 
-      <div className="grid md:grid-cols-12 gap-5 items-start">
-        <div className="md:col-span-7 space-y-5">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+        <div className="min-w-0 md:col-span-7 space-y-5">
           {/* IDENTITAS AKUN (READ-ONLY) */}
           <Card padding="lg" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">

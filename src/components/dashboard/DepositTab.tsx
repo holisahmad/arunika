@@ -357,8 +357,8 @@ export function DepositTab({
 
       {/* TAMPILKAN TAGIHAN & FORM UPLOAD HANYA BILA PERLU DEPOSIT */}
       {needsDeposit && (
-        <div className="grid md:grid-cols-12 gap-5 items-start">
-          <div className="md:col-span-7 space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+          <div className="min-w-0 md:col-span-7 space-y-4">
             {invoiceError || !invoice ? (
               <StatusBanner
                 tone="error"

@@ -154,8 +154,8 @@ export function NetworkTab({ data, landingUrl }: NetworkTabProps) {
       </div>
 
       {/* TREE + GLOBAL FIFO QUEUE */}
-      <div className="grid md:grid-cols-12 gap-4">
-        <Card padding="lg" className="md:col-span-7 space-y-5">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+        <Card padding="lg" className="min-w-0 md:col-span-7 space-y-5">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="font-heading text-lg font-bold text-zinc-900">

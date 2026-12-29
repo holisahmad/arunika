@@ -34,9 +34,15 @@ const registerSchema = z.object({
   waNumber: z.string().trim().min(9, "Nomor WhatsApp minimal 9 digit").max(22),
   city: z.string().trim().min(2, "Kota domisili wajib diisi").max(60),
   referralCode: z.string().trim().optional(),
-  agreed: z.boolean().refine((v) => v === true, {
-    message: "Anda wajib menyetujui Ketentuan Penggunaan & Privasi.",
-  }),
+  agreed: z
+    .boolean({
+      required_error: "Anda wajib menyetujui Ketentuan Penggunaan & Privasi.",
+      invalid_type_error:
+        "Persetujuan Ketentuan Penggunaan & Privasi tidak valid.",
+    })
+    .refine((v) => v === true, {
+      message: "Anda wajib menyetujui Ketentuan Penggunaan & Privasi.",
+    }),
   website: z.string().optional(), // honeypot anti-bot
 });
 

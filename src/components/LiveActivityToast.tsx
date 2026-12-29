@@ -128,10 +128,10 @@ export function LiveActivityToast({ role = "MEMBER" }: { role?: string }) {
         <button
           type="button"
           onClick={handleDismiss}
-          className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 shrink-0"
+          className="min-w-[44px] min-h-[44px] -my-2 -mr-2 inline-flex items-center justify-center rounded-xl text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 shrink-0"
           aria-label="Tutup notifikasi aktivitas"
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="w-4 h-4" />
         </button>
       </div>
     </div>

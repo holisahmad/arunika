@@ -140,9 +140,9 @@ export function DashboardBannerSlider({
         </div>
       </div>
 
-      {/* Dots indicator */}
+      {/* Dots indicator (area sentuh 44px tetap nyaman, visual titik tetap ringkas) */}
       {slides.length > 1 && (
-        <div className="relative flex items-center gap-1.5 px-4 pb-3">
+        <div className="relative flex items-center gap-0.5 px-3 pb-1">
           {slides.map((s, i) => (
             <button
               key={s.id}
@@ -150,10 +150,14 @@ export function DashboardBannerSlider({
               onClick={() => setIndex(i)}
               aria-label={`Tampilkan info ${i + 1}: ${s.badge}`}
               aria-current={i === index ? "true" : undefined}
-              className={`h-2 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
-                i === index ? "w-6 bg-white" : "w-2 bg-white/40"
-              }`}
-            />
+              className="min-w-[32px] min-h-[36px] inline-flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              <span
+                className={`block h-2 rounded-full transition-all ${
+                  i === index ? "w-6 bg-white" : "w-2 bg-white/40"
+                }`}
+              />
+            </button>
           ))}
         </div>
       )}

@@ -65,7 +65,7 @@ export function TopbarSearchButton({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="p-2 rounded-full text-zinc-600 hover:bg-zinc-100 transition"
+          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 transition"
           aria-label={`Cari informasi sistem di ${BRAND_CONFIG.name}`}
         >
           <Search className="w-4 h-4" />
@@ -74,7 +74,7 @@ export function TopbarSearchButton({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] text-xs text-zinc-500 hover:border-zinc-300 transition"
+          className="flex items-center gap-2 min-h-[40px] px-3 py-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] text-xs text-zinc-500 hover:border-zinc-300 transition"
         >
           <Search className="w-3.5 h-3.5" />
           <span>Cari di {BRAND_CONFIG.name}</span>
@@ -315,7 +315,7 @@ export function TopbarNotificationBell({
       <button
         type="button"
         onClick={handleBellClick}
-        className="relative p-2 rounded-full text-zinc-600 hover:bg-zinc-100 transition"
+        className="relative min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 transition"
         aria-label="Notifikasi"
       >
         <Bell className="w-4 h-4" />

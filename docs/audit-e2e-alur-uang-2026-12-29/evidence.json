@@ -1,0 +1,284 @@
+{
+  "scenarios": {
+    "s1_referral_and_deposit_approve": {
+      "invoiceStable": true,
+      "m1UniqueCode": 460,
+      "m1TotalAmount": 550460,
+      "m1DepositStatus": "APPROVED",
+      "rootReferralBalanceAfter5Refs": 500000
+    },
+    "s3_stage1_completion_and_locked": {
+      "rootCycleStatus": "STAGE_2_ACTIVE",
+      "rootCurrentStage": 2,
+      "rootCycleWithdrawable": 1000000,
+      "rootLockedStageBalance": 1000000
+    },
+    "s2_deposit_reject": {
+      "rejectStatus": 200,
+      "depositStatusAfter": "REJECTED",
+      "rejectReasonVisible": "Nominal tidak sesuai kode unik audit",
+      "canCreateNewInvoice": true
+    },
+    "s4_member_wd": {
+      "noBankStatus": 400,
+      "lockBankOk": true,
+      "refRejectStatus": 200,
+      "cycApproveFee": 50000,
+      "cycApproveNet": 450000
+    },
+    "s5_consultant_wd": {
+      "belowMinStatus": 400,
+      "belowMinErr": "Minimal penarikan Konsultan adalah Rp 50.000.",
+      "approvedFee": 20000,
+      "approvedNet": 180000,
+      "approveStatus": 200
+    },
+    "s6_developer_balance_wd": {
+      "memberTriesDevStatus": 429,
+      "konsTriesDevStatus": 400,
+      "feePercent": 0,
+      "feeAmount": 0,
+      "netAmount": 10000,
+      "approveStatus": 200,
+      "devDashboardBreakdown": {
+        "uniqueCodeTotal": 2857,
+        "wdFeeShareTotal": 14000
+      },
+      "devDashboardWallet": {
+        "referralBalance": 100000,
+        "cycleWithdrawableBalance": 0,
+        "lockedStageBalance": 0,
+        "consultantBalance": 0,
+        "developerBalance": 6857,
+        "totalWithdrawn": 10000
+      },
+      "companyOverviewKeys": [
+        "role",
+        "totalMembers",
+        "approvedDepositCount",
+        "cycleStatusBreakdown",
+        "totalCompanyInflow",
+        "companyWdFeeIncome",
+        "totalWdRequested",
+        "pendingWdCount",
+        "totalWdApproved",
+        "netCompanyRemaining",
+        "cityBreakdown",
+        "activeFreezes"
+      ],
+      "devOverviewMetrics": {
+        "totalActivationFee": 300000,
+        "totalUniqueCode": 2857,
+        "developerWdFeeIncome": 14000,
+        "wdDeveloperSharePercent": 20,
+        "totalDeveloperIncome": 16857,
+        "developerAvailableBalance": 6857,
+        "developerPendingWd": 0,
+        "developerWithdrawnTotal": 10000
+      }
+    },
+    "s7_cross_role_chat": {
+      "ticketId": "cmy84t861005hug04clix4hjb",
+      "seesPublicReply": true,
+      "leaksInternalNote": false
+    }
+  },
+  "reconciliation": [
+    {
+      "username": "perusahaan",
+      "role": "COMPANY_MAIN",
+      "referralBalance": 0,
+      "cycleWithdrawableBalance": 0,
+      "lockedStageBalance": 0,
+      "consultantBalance": 0,
+      "developerBalance": 0,
+      "totalWithdrawn": 0,
+      "approvedWdSum": 0,
+      "pendingWdSum": 0,
+      "ledgerByBucket": {
+        "COMPANY_POOL": 56000
+      },
+      "negativeField": false,
+      "devReconcileDiff": null
+    },
+    {
+      "username": "adminmember",
+      "role": "ADMIN_MEMBER",
+      "referralBalance": 0,
+      "cycleWithdrawableBalance": 0,
+      "lockedStageBalance": 0,
+      "consultantBalance": 0,
+      "developerBalance": 0,
+      "totalWithdrawn": 0,
+      "approvedWdSum": 0,
+      "pendingWdSum": 0,
+      "ledgerByBucket": {},
+      "negativeField": false,
+      "devReconcileDiff": null
+    },
+    {
+      "username": "konsultan",
+      "role": "CONSULTANT",
+      "referralBalance": 0,
+      "cycleWithdrawableBalance": 0,
+      "lockedStageBalance": 0,
+      "consultantBalance": 100000,
+      "developerBalance": 0,
+      "totalWithdrawn": 200000,
+      "approvedWdSum": 200000,
+      "pendingWdSum": 0,
+      "ledgerByBucket": {
+        "CONSULTANT_BALANCE": 100000
+      },
+      "negativeField": false,
+      "devReconcileDiff": null
+    },
+    {
+      "username": "developer",
+      "role": "DEVELOPER",
+      "referralBalance": 100000,
+      "cycleWithdrawableBalance": 0,
+      "lockedStageBalance": 0,
+      "consultantBalance": 0,
+      "developerBalance": 6857,
+      "totalWithdrawn": 10000,
+      "approvedWdSum": 10000,
+      "pendingWdSum": 0,
+      "ledgerByBucket": {
+        "UNIQUE_CODE_POOL": 2857,
+        "REFERRAL_BALANCE": 100000,
+        "DEVELOPER_FEE": 14000,
+        "DEVELOPER_BALANCE": -10000
+      },
+      "negativeField": false,
+      "devReconcileDiff": 0
+    },
+    {
+      "username": "referrer1",
+      "role": "MEMBER",
+      "referralBalance": 500000,
+      "cycleWithdrawableBalance": 500000,
+      "lockedStageBalance": 1000000,
+      "consultantBalance": 0,
+      "developerBalance": 0,
+      "totalWithdrawn": 500000,
+      "approvedWdSum": 500000,
+      "pendingWdSum": 0,
+      "ledgerByBucket": {
+        "REFERRAL_BALANCE": 500000,
+        "CYCLE_WITHDRAWABLE": 500000,
+        "LOCKED_STAGE": 1000000
+      },
+      "negativeField": false,
+      "devReconcileDiff": null
+    },
+    {
+      "username": "member_01",
+      "role": "MEMBER",
+      "referralBalance": 0,
+      "cycleWithdrawableBalance": 0,
+      "lockedStageBalance": 0,
+      "consultantBalance": 0,
+      "developerBalance": 0,
+      "totalWithdrawn": 0,
+      "approvedWdSum": 0,
+      "pendingWdSum": 0,
+      "ledgerByBucket": {},
+      "negativeField": false,
+      "devReconcileDiff": null
+    },
+    {
+      "username": "member_02",
+      "role": "MEMBER",
+      "referralBalance": 0,
+      "cycleWithdrawableBalance": 0,
+      "lockedStageBalance": 0,
+      "consultantBalance": 0,
+      "developerBalance": 0,
+      "totalWithdrawn": 0,
+      "approvedWdSum": 0,
+      "pendingWdSum": 0,
+      "ledgerByBucket": {},
+      "negativeField": false,
+      "devReconcileDiff": null
+    },
+    {
+      "username": "member_03",
+      "role": "MEMBER",
+      "referralBalance": 0,
+      "cycleWithdrawableBalance": 0,
+      "lockedStageBalance": 0,
+      "consultantBalance": 0,
+      "developerBalance": 0,
+      "totalWithdrawn": 0,
+      "approvedWdSum": 0,
+      "pendingWdSum": 0,
+      "ledgerByBucket": {},
+      "negativeField": false,
+      "devReconcileDiff": null
+    },
+    {
+      "username": "member_04",
+      "role": "MEMBER",
+      "referralBalance": 0,
+      "cycleWithdrawableBalance": 0,
+      "lockedStageBalance": 0,
+      "consultantBalance": 0,
+      "developerBalance": 0,
+      "totalWithdrawn": 0,
+      "approvedWdSum": 0,
+      "pendingWdSum": 0,
+      "ledgerByBucket": {},
+      "negativeField": false,
+      "devReconcileDiff": null
+    },
+    {
+      "username": "member_05",
+      "role": "MEMBER",
+      "referralBalance": 0,
+      "cycleWithdrawableBalance": 0,
+      "lockedStageBalance": 0,
+      "consultantBalance": 0,
+      "developerBalance": 0,
+      "totalWithdrawn": 0,
+      "approvedWdSum": 0,
+      "pendingWdSum": 0,
+      "ledgerByBucket": {},
+      "negativeField": false,
+      "devReconcileDiff": null
+    },
+    {
+      "username": "m_reject",
+      "role": "MEMBER",
+      "referralBalance": 0,
+      "cycleWithdrawableBalance": 0,
+      "lockedStageBalance": 0,
+      "consultantBalance": 0,
+      "developerBalance": 0,
+      "totalWithdrawn": 0,
+      "approvedWdSum": 0,
+      "pendingWdSum": 0,
+      "ledgerByBucket": {},
+      "negativeField": false,
+      "devReconcileDiff": null
+    }
+  ],
+  "concurrency": {
+    "doubleApproveDeposit": {
+      "status1": 400,
+      "err1": "Deposit ini sudah diproses sebelumnya.",
+      "status2": 400,
+      "err2": "Deposit ini sudah diproses sebelumnya."
+    },
+    "doubleApproveWd": {
+      "s1": 400,
+      "s2": 200
+    },
+    "doubleExceedingWd": {
+      "okCount": 1,
+      "s1": 400,
+      "s2": 200
+    }
+  },
+  "errors": []
+}

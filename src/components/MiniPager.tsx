@@ -30,19 +30,19 @@ export function MiniPager({
           type="button"
           disabled={page <= 1}
           onClick={() => onChange(page - 1)}
-          className="p-1.5 rounded-lg border border-zinc-200 bg-white disabled:opacity-40 hover:bg-zinc-50"
+          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg border border-zinc-200 bg-white disabled:opacity-40 hover:bg-zinc-50"
           aria-label="Halaman sebelumnya"
         >
-          <ChevronLeft className="w-3.5 h-3.5" />
+          <ChevronLeft className="w-4 h-4" />
         </button>
         <button
           type="button"
           disabled={page >= totalPages}
           onClick={() => onChange(page + 1)}
-          className="p-1.5 rounded-lg border border-zinc-200 bg-white disabled:opacity-40 hover:bg-zinc-50"
+          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg border border-zinc-200 bg-white disabled:opacity-40 hover:bg-zinc-50"
           aria-label="Halaman berikutnya"
         >
-          <ChevronRight className="w-3.5 h-3.5" />
+          <ChevronRight className="w-4 h-4" />
         </button>
       </div>
     </div>

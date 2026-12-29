@@ -296,7 +296,7 @@ export function AppShell({
           {!collapsed ? (
             <div className="px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800">
               <div className="text-xs font-semibold text-white truncate">
-                {fullName || (username ? `@${username}` : "Member")}
+                {fullName || (username ? `@${username}` : formatRoleLabel(role))}
               </div>
               <div className="text-[11px] text-zinc-400 truncate mt-0.5">
                 {username ? `@${username}` : formatRoleLabel(role)}
@@ -314,7 +314,7 @@ export function AppShell({
             type="button"
             onClick={handleLogout}
             title="Keluar"
-            className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-zinc-300 hover:text-white hover:bg-white/5 transition ${
+            className={`w-full min-h-[44px] flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-zinc-300 hover:text-white hover:bg-white/5 transition ${
               collapsed ? "justify-center" : "justify-center"
             }`}
           >
@@ -390,7 +390,7 @@ export function AppShell({
               <button
                 type="button"
                 onClick={onOpenChat}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]/50 transition"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]/50 transition"
               >
                 <MessageSquare className="w-3.5 h-3.5 text-[#991B1B]" />
                 <span>Chat Admin</span>

@@ -1081,7 +1081,7 @@ export default function CorporateChatWorkspacePage() {
             }`}
           >
             {/* Status Tabs */}
-            <div className="p-2.5 border-b border-[#E5E7EB] flex gap-1.5 overflow-x-auto no-scrollbar">
+            <div className="p-2.5 border-b border-[#E5E7EB] flex flex-wrap gap-1.5">
               {TABS.map((t) => {
                 const active = activeTab === t.id;
                 const count = tabCounts[t.id] ?? 0;

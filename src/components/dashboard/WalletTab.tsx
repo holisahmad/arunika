@@ -322,10 +322,10 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
         </div>
       </div>
 
-      <div className="grid md:grid-cols-12 gap-5 items-start">
-        <div className="md:col-span-8 space-y-5">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+        <div className="min-w-0 md:col-span-8 space-y-5">
           {/* SEPARATE BALANCES (Consultant card hidden for non-consultants) */}
-          <div className="grid sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <DarkCard padding="md" className="space-y-1.5">
               <div className="text-xs font-medium text-[#EF4444]">
                 Saldo Siap WD Siklus
@@ -403,7 +403,7 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
                   <span className="font-mono">Rp10.000</span>, diterima penuh.
                 </p>
                 {data.developerBreakdown && (
-                  <div className="grid sm:grid-cols-2 gap-2.5 pt-2 border-t border-red-200/70">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-red-200/70">
                     <div className="rounded-xl bg-white border border-red-200/70 p-2.5">
                       <div className="text-[11px] text-zinc-500">
                         Pendapatan Kode Unik (Terpisah)
@@ -588,7 +588,7 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
         </div>
 
         {/* DESKTOP STICKY SIDE INSPECTOR */}
-        <div className="hidden md:block md:col-span-4 md:sticky md:top-20">
+        <div className="hidden md:block min-w-0 md:col-span-4 md:sticky md:top-20">
           <Card padding="lg" className="space-y-4">
             <div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-[#991B1B]">

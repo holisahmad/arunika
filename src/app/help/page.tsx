@@ -256,10 +256,10 @@ export default function HelpCenterPage() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/member/dashboard")
+    fetch("/api/auth/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d?.user) {
+        if (d?.authenticated && d?.user) {
           setUserInfo({
             username: d.user.username,
             fullName: d.user.fullName,

@@ -202,10 +202,10 @@ export function OverviewTab({
       />
 
       {/* BENTO TOP: DARK WALLET + 5 SLOT PROGRESS */}
-      <div className="grid md:grid-cols-12 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
         <DarkCard
           padding="lg"
-          className="md:col-span-5 flex flex-col justify-between space-y-5"
+          className="min-w-0 md:col-span-5 flex flex-col justify-between space-y-5"
         >
           <div>
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#EF4444]">

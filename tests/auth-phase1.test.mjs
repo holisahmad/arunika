@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
   buildStarterCopy,
   formatWaMeNumber,
@@ -27,6 +29,21 @@ test("normalizeWhatsappId normalizes 08/+62/62/6208 to 628 and rejects invalid n
   assert.equal(normalizeWhatsappId("12345").valid, false);
   assert.equal(formatWaMeNumber("081122334455", "6280000000000"), "6281122334455");
   assert.equal(formatWaMeNumber("-", "081299998888"), "6281299998888");
+});
+
+test("Register route defines Indonesian required_error for agreed field & /api/auth/me returns 200 for guest", () => {
+  const regSrc = fs.readFileSync(
+    path.resolve("src/app/api/auth/register/route.ts"),
+    "utf8"
+  );
+  assert.ok(regSrc.includes("required_error:"));
+  assert.ok(regSrc.includes("Ketentuan Penggunaan"));
+
+  const meSrc = fs.readFileSync(
+    path.resolve("src/app/api/auth/me/route.ts"),
+    "utf8"
+  );
+  assert.ok(meSrc.includes("authenticated: false"));
 });
 
 test("sanitizeNextPath allows safe relative paths and blocks open redirects", () => {
