@@ -45,8 +45,13 @@ export interface DashboardData {
     cycleWithdrawableBalance: number;
     lockedStageBalance: number;
     consultantBalance: number;
+    developerBalance?: number;
     totalWithdrawn: number;
   } | null;
+  developerBreakdown?: {
+    uniqueCodeTotal: number;
+    wdFeeShareTotal: number;
+  };
   activeCycle: {
     cycleNumber: number;
     status: string;

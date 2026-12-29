@@ -37,6 +37,7 @@ enum WithdrawalSource {
   REFERRAL
   CYCLE
   CONSULTANT
+  DEVELOPER
 }
 
 enum WithdrawalStatus {
@@ -75,6 +76,7 @@ enum LedgerBucket {
   CYCLE_WITHDRAWABLE
   LOCKED_STAGE
   CONSULTANT_BALANCE
+  DEVELOPER_BALANCE
   COMPANY_POOL
   UNIQUE_CODE_POOL
   DEVELOPER_FEE
@@ -147,6 +149,7 @@ model Wallet {
   cycleWithdrawableBalance Int      @default(0)
   lockedStageBalance       Int      @default(0)
   consultantBalance        Int      @default(0)
+  developerBalance         Int      @default(0)
   totalWithdrawn           Int      @default(0)
   updatedAt                DateTime @updatedAt
 }

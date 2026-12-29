@@ -59,6 +59,7 @@ export const WITHDRAWAL_SOURCE_LABELS: Record<string, string> = {
   REFERRAL: "Saldo Referral",
   CYCLE: "Saldo Siklus",
   CONSULTANT: "Saldo Konsultan",
+  DEVELOPER: "Saldo Pengembang",
 };
 
 export function formatWithdrawalSourceLabel(source?: string | null): string {
@@ -79,6 +80,7 @@ export const LEDGER_BUCKET_LABELS: Record<string, string> = {
   CYCLE_WITHDRAWABLE: "Saldo Siklus (Siap WD)",
   LOCKED_STAGE: "Saldo Terkunci",
   CONSULTANT_BALANCE: "Saldo Konsultan",
+  DEVELOPER_BALANCE: "Saldo Pengembang",
   COMPANY_POOL: "Dana Perusahaan",
   UNIQUE_CODE_POOL: "Kode Unik",
   DEVELOPER_FEE: "Biaya Pengembang",

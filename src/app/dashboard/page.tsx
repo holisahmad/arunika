@@ -212,7 +212,7 @@ function MemberDashboardInner() {
   }
 
   async function handleSubmitWd(
-    source: "REFERRAL" | "CYCLE" | "CONSULTANT",
+    source: "REFERRAL" | "CYCLE" | "CONSULTANT" | "DEVELOPER",
     amount: number
   ): Promise<{ ok: boolean; error?: string }> {
     setErr("");

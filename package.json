@@ -15,6 +15,7 @@
     "ebooks:generate-pages": "node scripts/generate-ebook-pages.mjs",
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
+    "db:backfill-developer": "node --env-file=.env scripts/backfill-developer-balance.mjs",
     "db:seed": "node --env-file=.env scripts/seed.mjs",
     "db:start": "D:\\apps\\PostgreSQL\\17\\bin\\pg_ctl.exe -D .postgres_data -o \"-p 5436 -h 127.0.0.1\" -l .postgres_data/postgres.log start",
     "db:stop": "D:\\apps\\PostgreSQL\\17\\bin\\pg_ctl.exe -D .postgres_data stop",

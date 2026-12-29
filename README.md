@@ -101,6 +101,7 @@ Folder berikut sengaja di-ignore di `.gitignore` agar repositori tetap ringan da
 4. **Reservasi Kode Unik Multi-Instance**: Reservasi kode unik deposit menggunakan cache in-memory Node (TTL 6 jam); aman untuk single-instance, perlu Redis/tabel DB bila dijalankan di arsitektur multi-instance/serverless.
 5. **Katalog Starter Aktif (1–2 Judul)**: Pastikan minimal 1–2 eBook berstatus aktif dan ditandai `Starter` di `/corporate/ebooks` karena `GET /api/ebooks` bersifat read-only.
 6. **Akun & Konfigurasi Produksi**: Buat akun admin/perusahaan/developer produksi yang baru (jangan memakai akun uji/seed lokal), set `JWT_SECRET` kuat, dan atur rekening bank serta QRIS resmi perusahaan di `/corporate` (karena fallback hardcoded sudah dihapus).
+7. **Sinkronisasi Schema & Backfill Saldo Pengembang saat Deploy**: Setelah deploy schema baru (`Wallet.developerBalance`, `WithdrawalSource.DEVELOPER`, `LedgerBucket.DEVELOPER_BALANCE`), jalankan `npm run db:push && npm run db:generate && npm run db:backfill-developer` satu kali di server target untuk merekonsiliasi riwayat `UNIQUE_CODE_IN` dan `WD_ADMIN_FEE_DEVELOPER_SHARE` secara idempoten.
 
 ---
 

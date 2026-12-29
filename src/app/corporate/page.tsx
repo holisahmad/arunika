@@ -491,6 +491,10 @@ export default function CorporatePortalPage() {
         totalUniqueCode: number;
         developerWdFeeIncome?: number;
         wdDeveloperSharePercent?: number;
+        totalDeveloperIncome?: number;
+        developerAvailableBalance?: number;
+        developerPendingWd?: number;
+        developerWithdrawnTotal?: number;
       }
     | undefined;
 
@@ -814,33 +818,61 @@ export default function CorporatePortalPage() {
 
             {/* DEVELOPER-ONLY METRICS (NEVER SENT TO COMPANY_MAIN) */}
             {devMetrics && (
-              <Card padding="lg" className="space-y-3 border-zinc-300">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[#991B1B]">
-                  METRIK KHUSUS DEVELOPER
+              <Card padding="lg" className="space-y-4 border-zinc-300">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#991B1B]">
+                    METRIK &amp; SALDO PENGEMBANG
+                  </div>
+                  <Link
+                    href="/dashboard?tab=wallet"
+                    className="inline-flex items-center min-h-[36px] px-3 py-1.5 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-semibold transition"
+                  >
+                    Tarik Saldo Pengembang
+                  </Link>
                 </div>
-                <div className="grid sm:grid-cols-3 gap-4 text-xs">
+                <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
                   <div>
                     <div className="text-zinc-500">
                       Dana Aktivasi (Konsultan)
                     </div>
-                    <div className="font-mono text-lg font-bold text-zinc-900 mt-0.5">
+                    <div className="font-mono text-lg font-bold text-zinc-900 mt-0.5 tabular-nums">
                       {rp(devMetrics.totalActivationFee)}
                     </div>
                   </div>
                   <div>
                     <div className="text-zinc-500">
-                      Total Kode Unik (Developer)
+                      Total Pendapatan Kode Unik
                     </div>
-                    <div className="font-mono text-lg font-bold text-[#991B1B] mt-0.5">
+                    <div className="font-mono text-lg font-bold text-[#991B1B] mt-0.5 tabular-nums">
                       {rp(devMetrics.totalUniqueCode)}
                     </div>
                   </div>
                   <div>
                     <div className="text-zinc-500">
-                      {devMetrics.wdDeveloperSharePercent ?? 20}% Biaya Admin WD
+                      Total Bagian Biaya WD ({devMetrics.wdDeveloperSharePercent ?? 20}%)
                     </div>
-                    <div className="font-mono text-lg font-bold text-emerald-700 mt-0.5">
+                    <div className="font-mono text-lg font-bold text-emerald-700 mt-0.5 tabular-nums">
                       {rp(devMetrics.developerWdFeeIncome ?? 0)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-red-50/70 border border-red-200/80 p-3">
+                    <div className="text-[#991B1B] font-semibold">
+                      Saldo Pengembang Tersedia
+                    </div>
+                    <div className="font-mono text-lg font-extrabold text-zinc-900 mt-0.5 tabular-nums">
+                      {rp(devMetrics.developerAvailableBalance ?? 0)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3">
+                    <div className="text-zinc-500">Sedang Diajukan (Pending)</div>
+                    <div className="font-mono text-lg font-bold text-amber-700 mt-0.5 tabular-nums">
+                      {rp(devMetrics.developerPendingWd ?? 0)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3">
+                    <div className="text-zinc-500">Sudah Ditarik</div>
+                    <div className="font-mono text-lg font-bold text-zinc-900 mt-0.5 tabular-nums">
+                      {rp(devMetrics.developerWithdrawnTotal ?? 0)}
                     </div>
                   </div>
                 </div>

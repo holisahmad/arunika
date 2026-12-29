@@ -74,6 +74,7 @@ export async function GET() {
         cycleWithdrawableBalance: true,
         lockedStageBalance: true,
         consultantBalance: true,
+        developerBalance: true,
         totalWithdrawn: true,
       },
     }),
@@ -191,6 +192,39 @@ export async function GET() {
   }
 
   const { passwordHash, googleId, ...safeUser } = user;
+  const isDeveloper = user.role === "DEVELOPER";
+
+  let developerBreakdown:
+    | { uniqueCodeTotal: number; wdFeeShareTotal: number }
+    | undefined;
+  if (isDeveloper) {
+    const devAgg = await prisma.ledgerTransaction.groupBy({
+      by: ["bucket"],
+      where: {
+        userId: session.userId,
+        bucket: { in: ["UNIQUE_CODE_POOL", "DEVELOPER_FEE"] },
+        amount: { gt: 0 },
+      },
+      _sum: { amount: true },
+    });
+    developerBreakdown = {
+      uniqueCodeTotal:
+        devAgg.find((r) => r.bucket === "UNIQUE_CODE_POOL")?._sum.amount ?? 0,
+      wdFeeShareTotal:
+        devAgg.find((r) => r.bucket === "DEVELOPER_FEE")?._sum.amount ?? 0,
+    };
+  }
+
+  const safeWallet = wallet
+    ? {
+        referralBalance: wallet.referralBalance,
+        cycleWithdrawableBalance: wallet.cycleWithdrawableBalance,
+        lockedStageBalance: wallet.lockedStageBalance,
+        consultantBalance: wallet.consultantBalance,
+        ...(isDeveloper ? { developerBalance: wallet.developerBalance } : {}),
+        totalWithdrawn: wallet.totalWithdrawn,
+      }
+    : null;
 
   return NextResponse.json({
     user: {
@@ -201,7 +235,8 @@ export async function GET() {
     impersonatorId: session.impersonatorId || null,
     paidReferralCount,
     starterCount: Math.min(2, starterCount),
-    wallet,
+    wallet: safeWallet,
+    ...(developerBreakdown ? { developerBreakdown } : {}),
     activeCycle: cycles[0] || null,
     bankAccount: bankAccount
       ? {

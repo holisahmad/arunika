@@ -47,6 +47,14 @@ export async function requestWithdrawal(
     ) {
       throw new Error("Saldo aktivasi hanya dapat ditarik oleh Akun Konsultan.");
     }
+    if (
+      sourceType === WithdrawalSource.DEVELOPER &&
+      user.role !== UserRole.DEVELOPER
+    ) {
+      throw new Error(
+        "Saldo Pengembang hanya dapat ditarik oleh Akun Pengembang Sistem."
+      );
+    }
 
     const minWd =
       sourceType === WithdrawalSource.CONSULTANT
@@ -55,7 +63,11 @@ export async function requestWithdrawal(
     if (grossAmount < minWd) {
       throw new Error(
         `Minimal penarikan ${
-          sourceType === WithdrawalSource.CONSULTANT ? "Konsultan" : "Member"
+          sourceType === WithdrawalSource.CONSULTANT
+            ? "Konsultan"
+            : sourceType === WithdrawalSource.DEVELOPER
+            ? "Saldo Pengembang"
+            : "Member"
         } adalah Rp ${minWd.toLocaleString("id-ID")}.`
       );
     }
@@ -112,9 +124,10 @@ export async function requestWithdrawal(
         referralBalance: number;
         cycleWithdrawableBalance: number;
         consultantBalance: number;
+        developerBalance: number;
       }>
     >`
-      SELECT id, "referralBalance", "cycleWithdrawableBalance", "consultantBalance"
+      SELECT id, "referralBalance", "cycleWithdrawableBalance", "consultantBalance", "developerBalance"
       FROM "Wallet"
       WHERE "userId" = ${userId}
       FOR UPDATE
@@ -127,7 +140,9 @@ export async function requestWithdrawal(
         ? wallet.referralBalance
         : sourceType === WithdrawalSource.CYCLE
         ? wallet.cycleWithdrawableBalance
-        : wallet.consultantBalance;
+        : sourceType === WithdrawalSource.CONSULTANT
+        ? wallet.consultantBalance
+        : wallet.developerBalance;
 
     if (grossAmount > available) {
       throw new Error("Saldo tidak mencukupi untuk penarikan ini.");
@@ -158,7 +173,11 @@ export async function requestWithdrawal(
       );
     }
 
-    const breakdown = calculateWithdrawalBreakdown(grossAmount);
+    const feePct =
+      sourceType === WithdrawalSource.DEVELOPER
+        ? 0
+        : MATRIX_CONSTANTS.WD_FEE_PERCENT;
+    const breakdown = calculateWithdrawalBreakdown(grossAmount, feePct);
 
     // Hold saldo secara atomik
     await tx.wallet.update({
@@ -168,7 +187,9 @@ export async function requestWithdrawal(
           ? { referralBalance: { decrement: grossAmount } }
           : sourceType === WithdrawalSource.CYCLE
           ? { cycleWithdrawableBalance: { decrement: grossAmount } }
-          : { consultantBalance: { decrement: grossAmount } },
+          : sourceType === WithdrawalSource.CONSULTANT
+          ? { consultantBalance: { decrement: grossAmount } }
+          : { developerBalance: { decrement: grossAmount } },
     });
 
     const wd = await tx.withdrawal.create({
@@ -193,7 +214,9 @@ export async function requestWithdrawal(
         ? LedgerBucket.REFERRAL_BALANCE
         : sourceType === WithdrawalSource.CYCLE
         ? LedgerBucket.CYCLE_WITHDRAWABLE
-        : LedgerBucket.CONSULTANT_BALANCE;
+        : sourceType === WithdrawalSource.CONSULTANT
+        ? LedgerBucket.CONSULTANT_BALANCE
+        : LedgerBucket.DEVELOPER_BALANCE;
 
     await tx.ledgerTransaction.create({
       data: {
@@ -260,7 +283,9 @@ export async function reviewWithdrawal(
           ? LedgerBucket.REFERRAL_BALANCE
           : wd.sourceType === WithdrawalSource.CYCLE
           ? LedgerBucket.CYCLE_WITHDRAWABLE
-          : LedgerBucket.CONSULTANT_BALANCE;
+          : wd.sourceType === WithdrawalSource.CONSULTANT
+          ? LedgerBucket.CONSULTANT_BALANCE
+          : LedgerBucket.DEVELOPER_BALANCE;
 
       await tx.wallet.update({
         where: { userId: wd.userId },
@@ -269,7 +294,9 @@ export async function reviewWithdrawal(
             ? { referralBalance: { increment: wd.grossAmount } }
             : wd.sourceType === WithdrawalSource.CYCLE
             ? { cycleWithdrawableBalance: { increment: wd.grossAmount } }
-            : { consultantBalance: { increment: wd.grossAmount } },
+            : wd.sourceType === WithdrawalSource.CONSULTANT
+            ? { consultantBalance: { increment: wd.grossAmount } }
+            : { developerBalance: { increment: wd.grossAmount } },
       });
 
       await tx.ledgerTransaction.create({
@@ -349,6 +376,16 @@ export async function reviewWithdrawal(
             "Akun penerima biaya developer (DEVELOPER) tidak ditemukan."
           );
         }
+        await tx.wallet.upsert({
+          where: { userId: devUser.id },
+          create: {
+            userId: devUser.id,
+            developerBalance: devShare,
+          },
+          update: {
+            developerBalance: { increment: devShare },
+          },
+        });
         await tx.ledgerTransaction.create({
           data: {
             userId: devUser.id,

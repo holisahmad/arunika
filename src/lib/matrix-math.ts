@@ -44,7 +44,7 @@ export function calculateDepositBreakdown(uniqueCode: number) {
 
 export function calculateWithdrawalBreakdown(
   grossAmount: number,
-  feePercent = MATRIX_CONSTANTS.WD_FEE_PERCENT,
+  feePercent: number = MATRIX_CONSTANTS.WD_FEE_PERCENT,
   companySharePercent = 80
 ) {
   if (!Number.isInteger(grossAmount) || grossAmount <= 0) {

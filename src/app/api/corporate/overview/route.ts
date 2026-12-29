@@ -181,14 +181,32 @@ export async function GET() {
   }
 
   // ADMIN_MEMBER & DEVELOPER
-  const recentAuditLogs =
+  const [recentAuditLogs, devWallet, devWdBreakdown] =
     role === UserRole.DEVELOPER
-      ? await prisma.auditLog.findMany({
-          orderBy: { createdAt: "desc" },
-          take: 50,
-          include: { actor: { select: { username: true, role: true } } },
-        })
-      : [];
+      ? await Promise.all([
+          prisma.auditLog.findMany({
+            orderBy: { createdAt: "desc" },
+            take: 50,
+            include: { actor: { select: { username: true, role: true } } },
+          }),
+          prisma.wallet.findUnique({
+            where: { userId: auth.session.userId },
+            select: { developerBalance: true },
+          }),
+          prisma.withdrawal.groupBy({
+            by: ["status"],
+            where: { sourceType: "DEVELOPER" },
+            _sum: { grossAmount: true },
+          }),
+        ])
+      : [[], null, []];
+
+  const totalUniqueCode = approvedDepositsAgg._sum.uniqueCode ?? 0;
+  const totalDeveloperIncome = totalUniqueCode + developerWdFeeIncome;
+  const developerPendingWd =
+    devWdBreakdown.find((r) => r.status === "PENDING")?._sum.grossAmount ?? 0;
+  const developerWithdrawnTotal =
+    devWdBreakdown.find((r) => r.status === "APPROVED")?._sum.grossAmount ?? 0;
 
   return NextResponse.json({
     ...basePayload,
@@ -197,9 +215,13 @@ export async function GET() {
       ? {
           developerMetrics: {
             totalActivationFee: approvedDepositsAgg._sum.activationFee ?? 0,
-            totalUniqueCode: approvedDepositsAgg._sum.uniqueCode ?? 0,
+            totalUniqueCode,
             developerWdFeeIncome,
             wdDeveloperSharePercent: 100 - wdCompanySharePct,
+            totalDeveloperIncome,
+            developerAvailableBalance: devWallet?.developerBalance ?? 0,
+            developerPendingWd,
+            developerWithdrawnTotal,
           },
           recentAuditLogs,
         }

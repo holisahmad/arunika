@@ -33,6 +33,7 @@ export function computeWalletSummary(
     referralBalance?: number;
     lockedStageBalance?: number;
     consultantBalance?: number;
+    developerBalance?: number;
   } | null | undefined,
   role: string
 ) {
@@ -40,8 +41,10 @@ export function computeWalletSummary(
   const refBal = wallet?.referralBalance ?? 0;
   const lockedBal = wallet?.lockedStageBalance ?? 0;
   const isConsultant = role === "CONSULTANT";
+  const isDeveloper = role === "DEVELOPER";
   const consultantBal = isConsultant ? wallet?.consultantBalance ?? 0 : 0;
-  const readyWdTotal = cycleWd + refBal + consultantBal;
+  const developerBal = isDeveloper ? wallet?.developerBalance ?? 0 : 0;
+  const readyWdTotal = cycleWd + refBal + consultantBal + developerBal;
   const totalBal = readyWdTotal + lockedBal;
 
   return {
@@ -49,7 +52,9 @@ export function computeWalletSummary(
     refBal,
     lockedBal,
     consultantBal,
+    developerBal,
     isConsultant,
+    isDeveloper,
     readyWdTotal,
     totalBal,
   };

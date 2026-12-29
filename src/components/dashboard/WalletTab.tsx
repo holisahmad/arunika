@@ -13,12 +13,13 @@ import { StatusBanner } from "@/components/ui/StatusBanner";
 import { BottomSheet } from "@/components/BottomSheet";
 import { formatLedgerBucketLabel } from "@/lib/deposit-invoice";
 import { MATRIX_CONSTANTS } from "@/lib/matrix-math";
+import { formatWithdrawalSourceLabel } from "@/lib/ui-labels";
 import { DashboardData } from "./types";
 
 interface WalletTabProps {
   data: DashboardData;
   onSubmitWd: (
-    source: "REFERRAL" | "CYCLE" | "CONSULTANT",
+    source: "REFERRAL" | "CYCLE" | "CONSULTANT" | "DEVELOPER",
     amount: number
   ) => Promise<{ ok: boolean; error?: string }>;
 }
@@ -30,10 +31,7 @@ function wdStatusBadge(status: string): { label: string; tone: BadgeTone } {
 }
 
 function formatSourceLabel(src: string): string {
-  if (src === "REFERRAL") return "Saldo Referral";
-  if (src === "CYCLE") return "Saldo Siklus";
-  if (src === "CONSULTANT") return "Saldo Konsultan";
-  return src;
+  return formatWithdrawalSourceLabel(src);
 }
 
 function maskAccountNumber(num: string): string {
@@ -42,19 +40,21 @@ function maskAccountNumber(num: string): string {
 }
 
 export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
-  const [wdSource, setWdSource] = useState<"REFERRAL" | "CYCLE" | "CONSULTANT">(
-    "REFERRAL"
-  );
+  const [wdSource, setWdSource] = useState<
+    "REFERRAL" | "CYCLE" | "CONSULTANT" | "DEVELOPER"
+  >("REFERRAL");
   const [wdAmount, setWdAmount] = useState("100000");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
   const isConsultant = data.user.role === "CONSULTANT";
+  const isDeveloper = data.user.role === "DEVELOPER";
   const cycleWd = data.wallet?.cycleWithdrawableBalance ?? 0;
   const refBal = data.wallet?.referralBalance ?? 0;
   const lockedBal = data.wallet?.lockedStageBalance ?? 0;
   const consultantBal = data.wallet?.consultantBalance ?? 0;
+  const developerBal = isDeveloper ? data.wallet?.developerBalance ?? 0 : 0;
   const totalWithdrawnGross = data.wallet?.totalWithdrawn ?? 0;
 
   const sourceBalance =
@@ -62,16 +62,18 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
       ? refBal
       : wdSource === "CYCLE"
       ? cycleWd
-      : consultantBal;
+      : wdSource === "CONSULTANT"
+      ? consultantBal
+      : developerBal;
 
   const minWd =
     wdSource === "CONSULTANT"
       ? MATRIX_CONSTANTS.CONSULTANT_MIN_WD
       : MATRIX_CONSTANTS.MEMBER_MIN_WD;
+  const isDevSource = wdSource === "DEVELOPER";
+  const feePct = isDevSource ? 0 : MATRIX_CONSTANTS.WD_FEE_PERCENT;
   const grossPreview = Math.max(0, Math.floor(Number(wdAmount) || 0));
-  const feePreview = Math.round(
-    (grossPreview * MATRIX_CONSTANTS.WD_FEE_PERCENT) / 100
-  );
+  const feePreview = Math.round((grossPreview * feePct) / 100);
   const netPreview = Math.max(0, grossPreview - feePreview);
 
   const cycleStage = data.activeCycle?.currentStage ?? 0;
@@ -142,7 +144,11 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
             value={wdSource}
             onChange={(e) =>
               setWdSource(
-                e.target.value as "REFERRAL" | "CYCLE" | "CONSULTANT"
+                e.target.value as
+                  | "REFERRAL"
+                  | "CYCLE"
+                  | "CONSULTANT"
+                  | "DEVELOPER"
               )
             }
             className={inputBaseClass}
@@ -157,6 +163,11 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
               <option value="CONSULTANT">
                 Saldo Aktivasi Konsultan (Rp
                 {consultantBal.toLocaleString("id-ID")})
+              </option>
+            )}
+            {isDeveloper && (
+              <option value="DEVELOPER">
+                Saldo Pengembang (Rp{developerBal.toLocaleString("id-ID")})
               </option>
             )}
           </select>
@@ -210,7 +221,11 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
             />
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-zinc-500">Biaya admin (10%)</span>
+            <span className="text-zinc-500">
+              {isDevSource
+                ? "Biaya admin (0% — Saldo Pengembang)"
+                : `Biaya admin (${MATRIX_CONSTANTS.WD_FEE_PERCENT}%)`}
+            </span>
             <MoneyText
               amount={feePreview}
               className="font-semibold text-zinc-900"
@@ -337,7 +352,9 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
 
             <Card
               padding="md"
-              className={`space-y-1.5 ${!isConsultant ? "sm:col-span-2" : ""}`}
+              className={`space-y-1.5 ${
+                !isConsultant && !isDeveloper ? "sm:col-span-2" : ""
+              }`}
             >
               <div className="text-xs font-medium text-zinc-500">
                 Saldo Terkunci
@@ -362,6 +379,49 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
                   Khusus konsultan. Minimum WD{" "}
                   <span className="font-mono">Rp50.000</span>
                 </p>
+              </Card>
+            )}
+
+            {isDeveloper && (
+              <Card
+                padding="md"
+                className="space-y-3 border-[#991B1B]/30 bg-red-50/30 sm:col-span-2"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-[#991B1B]">
+                      Saldo Pengembang (Siap WD)
+                    </div>
+                    <div className="font-mono text-2xl font-extrabold tabular-nums text-zinc-900 mt-1">
+                      <MoneyText amount={developerBal} />
+                    </div>
+                  </div>
+                  <Badge tone="aktif">Biaya WD 0%</Badge>
+                </div>
+                <p className="text-xs text-zinc-600">
+                  Saldo siap tarik gabungan untuk penarikan dana. Minimum WD{" "}
+                  <span className="font-mono">Rp10.000</span>, diterima penuh.
+                </p>
+                {data.developerBreakdown && (
+                  <div className="grid sm:grid-cols-2 gap-2.5 pt-2 border-t border-red-200/70">
+                    <div className="rounded-xl bg-white border border-red-200/70 p-2.5">
+                      <div className="text-[11px] text-zinc-500">
+                        Pendapatan Kode Unik (Terpisah)
+                      </div>
+                      <div className="font-mono text-sm font-bold text-[#991B1B] mt-0.5 tabular-nums">
+                        <MoneyText amount={data.developerBreakdown.uniqueCodeTotal} />
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white border border-red-200/70 p-2.5">
+                      <div className="text-[11px] text-zinc-500">
+                        Pendapatan 20% Biaya Admin WD (Terpisah)
+                      </div>
+                      <div className="font-mono text-sm font-bold text-emerald-700 mt-0.5 tabular-nums">
+                        <MoneyText amount={data.developerBreakdown.wdFeeShareTotal} />
+                      </div>
+                    </div>
+                  </div>
+                )}
               </Card>
             )}
           </div>

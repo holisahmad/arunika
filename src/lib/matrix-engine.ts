@@ -315,12 +315,23 @@ export async function approveDepositAndPlaceSlot(
       });
     }
 
-    // 2. Kode unik masuk ke ledger Developer
+    // 2. Kode unik masuk ke Saldo Pengembang & ledger Developer
     const developer = await tx.user.findFirst({
       where: { role: UserRole.DEVELOPER },
+      orderBy: { createdAt: "asc" },
       select: { id: true },
     });
-    if (developer) {
+    if (developer && breakdown.uniqueCode > 0) {
+      await tx.wallet.upsert({
+        where: { userId: developer.id },
+        create: {
+          userId: developer.id,
+          developerBalance: breakdown.uniqueCode,
+        },
+        update: {
+          developerBalance: { increment: breakdown.uniqueCode },
+        },
+      });
       await tx.ledgerTransaction.create({
         data: {
           userId: developer.id,
