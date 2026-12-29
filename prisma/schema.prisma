@@ -97,9 +97,11 @@ model User {
   referredBy    User?     @relation("UserReferrals", fields: [referredById], references: [id])
   referrals     User[]    @relation("UserReferrals")
 
-  isSuspended   Boolean   @default(false)
-  isWdFrozen    Boolean   @default(false)
-  sessionVersion Int      @default(1)
+  isSuspended           Boolean   @default(false)
+  isWdFrozen            Boolean   @default(false)
+  mustChangePassword    Boolean   @default(false)
+  tempPasswordExpiresAt DateTime?
+  sessionVersion        Int       @default(1)
   termsVersion  String?
   termsAcceptedAt DateTime?
   createdAt     DateTime  @default(now())
@@ -137,6 +139,7 @@ model BankAccount {
   accountHolderName String
   isLocked          Boolean   @default(false)
   lockedAt          DateTime?
+  wdCooldownUntil   DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 }

@@ -12,6 +12,7 @@ export interface SessionPayload {
   username: string;
   sessionVersion?: number;
   impersonatorId?: string;
+  mustChangePassword?: boolean;
 }
 
 const DEV_FALLBACK_JWT_SECRET =
@@ -95,6 +96,7 @@ export async function getServerSession(): Promise<SessionPayload | null> {
         username: true,
         isSuspended: true,
         sessionVersion: true,
+        mustChangePassword: true,
       },
     });
 
@@ -130,6 +132,7 @@ export async function getServerSession(): Promise<SessionPayload | null> {
       username: user.username,
       sessionVersion: user.sessionVersion,
       impersonatorId: verified.impersonatorId,
+      mustChangePassword: user.mustChangePassword,
     };
   } catch {
     return null;

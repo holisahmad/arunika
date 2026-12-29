@@ -17,6 +17,15 @@ export async function GET() {
   if (!session) {
     return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
+  if (session.mustChangePassword) {
+    return NextResponse.json(
+      {
+        error: "Anda wajib membuat password baru terlebih dahulu.",
+        mustChangePassword: true,
+      },
+      { status: 403 }
+    );
+  }
 
   const isAdmin =
     session.role === UserRole.ADMIN_MEMBER ||
@@ -66,6 +75,24 @@ export async function POST(request: Request) {
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
+  }
+  if (session.mustChangePassword) {
+    return NextResponse.json(
+      {
+        error: "Anda wajib membuat password baru terlebih dahulu.",
+        mustChangePassword: true,
+      },
+      { status: 403 }
+    );
+  }
+  if (session.impersonatorId) {
+    return NextResponse.json(
+      {
+        error:
+          "Pengajuan penarikan dana (WD) tidak diizinkan saat Mode Bantuan Admin aktif (hanya baca).",
+      },
+      { status: 403 }
+    );
   }
 
   const ip = getClientIp(request.headers);

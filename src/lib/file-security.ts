@@ -51,7 +51,7 @@ export async function sanitizeAndCompressToWebp(
     );
   }
 
-  let meta: sharp.Metadata;
+  let meta: Awaited<ReturnType<ReturnType<typeof sharp>["metadata"]>>;
   try {
     meta = await sharp(inputBuf, { limitInputPixels: 40_000_000 }).metadata();
   } catch {

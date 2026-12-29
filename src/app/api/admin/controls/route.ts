@@ -1,13 +1,23 @@
 import { NextResponse } from "next/server";
 import { UserRole } from "@prisma/client";
+import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import {
   SESSION_COOKIE_NAME,
+  getServerSession,
   requireRole,
   signSessionToken,
 } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/audit";
+import { checkRateLimit } from "@/lib/rate-limit";
+import {
+  BANK_UNLOCK_COOLDOWN_HOURS,
+  RESET_PASSWORD_SOURCES,
+  TEMP_PASSWORD_TTL_HOURS,
+  buildResetPasswordWaUrl,
+} from "@/lib/admin-assistance";
+import { generateReadableTempPassword } from "@/lib/admin-assistance-server";
 import {
   canImpersonateTarget,
   canTargetMemberControl,
@@ -59,7 +69,7 @@ const controlSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("IMPERSONATE_START"),
     targetUserId: z.string(),
-    reason: z.string().min(5, "Alasan impersonate wajib diisi (min. 5 karakter)."),
+    reason: z.string().min(5, "Alasan Mode Bantuan wajib diisi (min. 5 karakter)."),
   }),
   z.object({
     action: z.literal("IMPERSONATE_STOP"),
@@ -68,32 +78,87 @@ const controlSchema = z.discriminatedUnion("action", [
     action: z.literal("UNLOCK_USER_BANK"),
     targetUserId: z.string(),
     reason: z.string().min(5, "Catatan verifikasi bukti wajib diisi."),
+    checklistVerified: z.boolean().optional(),
+  }),
+  z.object({
+    action: z.literal("CLEAR_BANK_COOLDOWN"),
+    targetUserId: z.string(),
+    reason: z.string().min(5, "Alasan darurat pembatalan masa tunggu wajib diisi."),
+  }),
+  z.object({
+    action: z.literal("ADMIN_RESET_TEMP_PASSWORD"),
+    targetUserId: z.string(),
+    source: z.enum(RESET_PASSWORD_SOURCES),
+    checklistVerified: z.boolean(),
+    reason: z.string().min(5, "Alasan reset password wajib diisi (min. 5 karakter)."),
   }),
 ]);
 
 export async function POST(request: Request) {
-  const auth = await requireRole([UserRole.ADMIN_MEMBER, UserRole.DEVELOPER]);
-  if ("error" in auth) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
-
   try {
     const body = await request.json();
     const parsed = controlSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Perintah kontrol tidak valid." }, { status: 400 });
+      return NextResponse.json(
+        {
+          error:
+            parsed.error.issues[0]?.message || "Perintah kontrol tidak valid.",
+        },
+        { status: 400 }
+      );
     }
 
     const data = parsed.data;
+
+    // IMPERSONATE_STOP boleh dipanggil saat sesi sedang dalam Mode Bantuan pada akun Member
+    if (data.action === "IMPERSONATE_STOP") {
+      const activeSession = await getServerSession();
+      if (!activeSession || !activeSession.impersonatorId) {
+        return NextResponse.json(
+          { error: "Tidak ada sesi Mode Bantuan yang aktif." },
+          { status: 400 }
+        );
+      }
+      const admin = await prisma.user.findUniqueOrThrow({
+        where: { id: activeSession.impersonatorId },
+        select: { id: true, username: true, role: true, sessionVersion: true },
+      });
+      await recordAuditLog({
+        actorId: admin.id,
+        action: "IMPERSONATE_STOP",
+        targetUserId: activeSession.userId,
+      });
+      const token = await signSessionToken({
+        userId: admin.id,
+        role: admin.role,
+        username: admin.username,
+        sessionVersion: admin.sessionVersion,
+      });
+      const res = NextResponse.json({ ok: true });
+      res.cookies.set(SESSION_COOKIE_NAME, token, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 7,
+      });
+      return res;
+    }
+
+    const auth = await requireRole([UserRole.ADMIN_MEMBER, UserRole.DEVELOPER]);
+    if ("error" in auth) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
     const isDev = auth.session.role === UserRole.DEVELOPER;
     const ipAddress =
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       request.headers.get("x-real-ip") ||
       undefined;
 
-    if (data.action !== "IMPERSONATE_STOP" && auth.session.impersonatorId) {
+    if (auth.session.impersonatorId) {
       return NextResponse.json(
-        { error: "Aksi kontrol korporat tidak diizinkan saat mode impersonate." },
+        { error: "Aksi kontrol korporat tidak diizinkan saat Mode Bantuan aktif." },
         { status: 403 }
       );
     }
@@ -359,6 +424,10 @@ export async function POST(request: Request) {
     }
 
     if (data.action === "UNLOCK_USER_BANK") {
+      const reasonCheck = validateCriticalReason(data.reason);
+      if (!reasonCheck.ok) {
+        return NextResponse.json({ error: reasonCheck.error }, { status: 400 });
+      }
       const existingBank = await prisma.bankAccount.findUnique({
         where: { userId: data.targetUserId },
         select: { id: true, isLocked: true, bankName: true },
@@ -369,41 +438,191 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+      const wdCooldownUntil = new Date(
+        Date.now() + BANK_UNLOCK_COOLDOWN_HOURS * 60 * 60 * 1000
+      );
       await prisma.bankAccount.update({
         where: { userId: data.targetUserId },
-        data: { isLocked: false, lockedAt: null },
+        data: { isLocked: false, lockedAt: null, wdCooldownUntil },
       });
       await recordAuditLog({
         actorId: auth.session.userId,
         action: "UNLOCK_USER_BANK",
         targetUserId: data.targetUserId,
+        ipAddress,
         metadata: {
           bankName: existingBank.bankName,
-          reason: data.reason.trim(),
+          checklistVerified: Boolean(data.checklistVerified),
+          wdCooldownUntil: wdCooldownUntil.toISOString(),
+          reason: reasonCheck.reason,
+        },
+      });
+      return NextResponse.json({
+        ok: true,
+        wdCooldownUntil: wdCooldownUntil.toISOString(),
+      });
+    }
+
+    if (data.action === "CLEAR_BANK_COOLDOWN") {
+      if (!isDev) {
+        return NextResponse.json(
+          {
+            error:
+              "Hanya Pengembang Sistem yang dapat membatalkan masa tunggu WD 24 jam.",
+          },
+          { status: 403 }
+        );
+      }
+      const reasonCheck = validateCriticalReason(data.reason);
+      if (!reasonCheck.ok) {
+        return NextResponse.json({ error: reasonCheck.error }, { status: 400 });
+      }
+      const existingBank = await prisma.bankAccount.findUnique({
+        where: { userId: data.targetUserId },
+        select: { id: true, wdCooldownUntil: true },
+      });
+      if (!existingBank || !existingBank.wdCooldownUntil) {
+        return NextResponse.json(
+          { error: "Tidak ada masa tunggu WD aktif pada rekening member ini." },
+          { status: 400 }
+        );
+      }
+      await prisma.bankAccount.update({
+        where: { userId: data.targetUserId },
+        data: { wdCooldownUntil: null },
+      });
+      await recordAuditLog({
+        actorId: auth.session.userId,
+        action: "CLEAR_BANK_COOLDOWN",
+        targetUserId: data.targetUserId,
+        ipAddress,
+        metadata: {
+          previousCooldownUntil: existingBank.wdCooldownUntil.toISOString(),
+          reason: reasonCheck.reason,
         },
       });
       return NextResponse.json({ ok: true });
     }
 
-    if (data.action === "IMPERSONATE_STOP" && auth.session.impersonatorId) {
-      const admin = await prisma.user.findUniqueOrThrow({
-        where: { id: auth.session.impersonatorId },
-        select: { id: true, username: true, role: true, sessionVersion: true },
+    if (data.action === "ADMIN_RESET_TEMP_PASSWORD") {
+      if (!data.checklistVerified) {
+        return NextResponse.json(
+          { error: "Centang seluruh checklist verifikasi identitas terlebih dahulu." },
+          { status: 400 }
+        );
+      }
+      const reasonCheck = validateCriticalReason(data.reason);
+      if (!reasonCheck.ok) {
+        return NextResponse.json({ error: reasonCheck.error }, { status: 400 });
+      }
+
+      const adminRl = checkRateLimit(
+        `reset-pw-admin:${auth.session.userId}`,
+        10,
+        60_000
+      );
+      if (!adminRl.allowed) {
+        return NextResponse.json(
+          { error: "Terlalu banyak permintaan reset password. Tunggu 1 menit." },
+          { status: 429 }
+        );
+      }
+
+      const targetRl = checkRateLimit(
+        `reset-pw-target:${data.targetUserId}`,
+        3,
+        15 * 60_000
+      );
+      if (!targetRl.allowed) {
+        await recordAuditLog({
+          actorId: auth.session.userId,
+          action: "ADMIN_RESET_TEMP_PASSWORD_RATE_LIMITED",
+          targetUserId: data.targetUserId,
+          ipAddress,
+          metadata: { source: data.source, reason: reasonCheck.reason },
+        });
+        return NextResponse.json(
+          {
+            error:
+              "Batas reset password untuk member ini tercapai (maks. 3 kali per 15 menit). Coba lagi nanti.",
+          },
+          { status: 429 }
+        );
+      }
+
+      const target = await prisma.user.findUnique({
+        where: { id: data.targetUserId },
+        select: {
+          id: true,
+          username: true,
+          fullName: true,
+          waNumber: true,
+          role: true,
+          isSuspended: true,
+        },
       });
-      const token = await signSessionToken({
-        userId: admin.id,
-        role: admin.role,
-        username: admin.username,
-        sessionVersion: admin.sessionVersion,
+      if (!target) {
+        return NextResponse.json(
+          { error: "Member tidak ditemukan." },
+          { status: 404 }
+        );
+      }
+
+      const guard = canTargetMemberControl(
+        target.role,
+        target.id,
+        auth.session.userId
+      );
+      if (!guard.ok) {
+        return NextResponse.json({ error: guard.error }, { status: 403 });
+      }
+
+      const tempPassword = generateReadableTempPassword();
+      const passwordHash = await bcrypt.hash(tempPassword, 12);
+      const expiresAt = new Date(
+        Date.now() + TEMP_PASSWORD_TTL_HOURS * 60 * 60 * 1000
+      );
+
+      await prisma.user.update({
+        where: { id: target.id },
+        data: {
+          passwordHash,
+          mustChangePassword: true,
+          tempPasswordExpiresAt: expiresAt,
+          sessionVersion: { increment: 1 },
+        },
       });
-      const res = NextResponse.json({ ok: true });
-      res.cookies.set(SESSION_COOKIE_NAME, token, {
-        httpOnly: true,
-        sameSite: "lax",
-        path: "/",
-        maxAge: 60 * 60 * 24 * 7,
+
+      // Audit log wajib tanpa mencatat password sementara
+      await recordAuditLog({
+        actorId: auth.session.userId,
+        action: "ADMIN_RESET_TEMP_PASSWORD",
+        targetUserId: target.id,
+        ipAddress,
+        metadata: {
+          source: data.source,
+          checklistVerified: true,
+          reason: reasonCheck.reason,
+          expiresAt: expiresAt.toISOString(),
+          targetSuspended: target.isSuspended,
+        },
       });
-      return res;
+
+      const waUrl = buildResetPasswordWaUrl(target.waNumber, {
+        username: target.username,
+        tempPassword,
+        expiresAt,
+      });
+
+      return NextResponse.json({
+        ok: true,
+        username: target.username,
+        fullName: target.fullName,
+        tempPassword,
+        expiresAt: expiresAt.toISOString(),
+        waUrl,
+        isSuspended: target.isSuspended,
+      });
     }
 
     return NextResponse.json({ ok: true });

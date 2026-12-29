@@ -73,6 +73,13 @@ export default function EbooksPage() {
         window.location.href = "/login";
         return;
       }
+      if (ebRes.status === 403) {
+        const errJson = await ebRes.json().catch(() => null);
+        if (errJson?.mustChangePassword) {
+          window.location.href = "/buat-password-baru";
+          return;
+        }
+      }
       if (!ebRes.ok) {
         setLoadError("Gagal memuat daftar eBook. Silakan coba lagi.");
         return;

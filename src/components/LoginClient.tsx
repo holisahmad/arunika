@@ -41,6 +41,9 @@ export function LoginClient({ nextPath }: { nextPath: string | null }) {
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Login gagal. Periksa kembali data Anda.");
+      } else if (data.mustChangePassword) {
+        router.push("/buat-password-baru");
+        router.refresh();
       } else {
         router.push(nextPath || getDefaultHomeForRole(data.user?.role));
         router.refresh();

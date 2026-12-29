@@ -87,6 +87,7 @@ export interface DashboardData {
     accountNumber: string;
     accountHolderName: string;
     isLocked: boolean;
+    wdCooldownUntil?: string | null;
   } | null;
   deposits: Array<{
     id: string;

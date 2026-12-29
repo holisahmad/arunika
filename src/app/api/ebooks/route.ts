@@ -26,6 +26,15 @@ export async function GET() {
   if (!session) {
     return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
+  if (session.mustChangePassword) {
+    return NextResponse.json(
+      {
+        error: "Anda wajib membuat password baru terlebih dahulu.",
+        mustChangePassword: true,
+      },
+      { status: 403 }
+    );
+  }
 
   const [viewer, readerCounts, userProgressRows] = await Promise.all([
     prisma.user.findUnique({

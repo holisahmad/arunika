@@ -5,6 +5,12 @@ import Link from "next/link";
 import { AlertTriangle, Lock, Snowflake, Unlock } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import {
+  AdminResetPasswordModal,
+  AdminUnlockBankModal,
+  type CorporateMemberRow,
+} from "@/components/AdminHelpModals";
+import { isBankCooldownActive } from "@/lib/admin-assistance";
 import { ActionToast } from "@/components/ActionToast";
 import { MiniPager } from "@/components/MiniPager";
 import { Card, DarkCard, StatCard } from "@/components/ui/Card";
@@ -65,25 +71,9 @@ export default function CorporatePortalPage() {
       user: { username: string; fullName: string };
     }>
   >([]);
-  const [members, setMembers] = useState<
-    Array<{
-      id: string;
-      username: string;
-      fullName: string;
-      city: string;
-      role?: string;
-      maskedWa?: string;
-      cycleStatus?: string;
-      currentStage?: number;
-      isSuspended: boolean;
-      isWdFrozen: boolean;
-      bankAccount?: {
-        isLocked: boolean;
-        bankName: string;
-        maskedNumber?: string;
-      } | null;
-    }>
-  >([]);
+  const [members, setMembers] = useState<CorporateMemberRow[]>([]);
+  const [resetTarget, setResetTarget] = useState<CorporateMemberRow | null>(null);
+  const [unlockTarget, setUnlockTarget] = useState<CorporateMemberRow | null>(null);
   const [memberTotal, setMemberTotal] = useState(0);
   const [memberNextCursor, setMemberNextCursor] = useState<number | null>(null);
   const [memberFilterCity, setMemberFilterCity] = useState("ALL");
@@ -1233,19 +1223,26 @@ export default function CorporatePortalPage() {
                               <Button
                                 size="sm"
                                 variant="secondary"
+                                onClick={() => setResetTarget(m)}
+                              >
+                                Bantu Reset Password
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="secondary"
                                 onClick={() =>
                                   setConfirmState({
                                     open: true,
-                                    title: `Masuk ke Akun @${m.username} (Impersonate)`,
+                                    title: `Aktifkan Mode Bantuan untuk @${m.username}`,
                                     description:
-                                      "Anda akan masuk ke akun member tanpa login. Seluruh aktivitas akan dicatat di Audit Log.",
-                                    confirmLabel: "Masuk ke Akun Member",
+                                      "Mode Bantuan bersifat hanya baca untuk memeriksa kendala member. Aksi WD, deposit, ubah rekening, password, dan chat sebagai member tetap diblokir dan dicatat di Audit Log.",
+                                    confirmLabel: "Masuk Mode Bantuan",
                                     variant: "primary",
                                     requireNote: true,
                                     noteLabel:
-                                      "Catatan / Alasan Impersonate (wajib)",
+                                      "Alasan / Nomor Tiket Bantuan (wajib)",
                                     notePlaceholder:
-                                      "Misal: Membantu cek kendala tiket atau verifikasi saldo...",
+                                      "Misal: Tiket #... — cek kendala tampilan slot atau saldo...",
                                     onConfirm: async (reason) => {
                                       setConfirmState(null);
                                       const r = await fetch(
@@ -1267,7 +1264,10 @@ export default function CorporatePortalPage() {
                                       } else {
                                         const d = await r.json();
                                         notify(
-                                          d.error || "Gagal impersonate.",
+                                          normalizeUserErrorMessage(
+                                            d.error,
+                                            "Gagal mengaktifkan Mode Bantuan."
+                                          ),
                                           "error"
                                         );
                                       }
@@ -1275,7 +1275,7 @@ export default function CorporatePortalPage() {
                                   })
                                 }
                               >
-                                Impersonate
+                                Mode Bantuan
                               </Button>
                               <Button
                                 size="sm"
@@ -1353,55 +1353,71 @@ export default function CorporatePortalPage() {
                                 <Button
                                   size="sm"
                                   variant="secondary"
-                                  onClick={() =>
-                                    setConfirmState({
-                                      open: true,
-                                      title: `Buka Kunci Rekening @${m.username}`,
-                                      description:
-                                        "Pastikan member telah menghubungi via Live Chat dan melampirkan bukti kepemilikan rekening yang valid.",
-                                      confirmLabel: "Buka Kunci Bank",
-                                      variant: "danger",
-                                      requireNote: true,
-                                      noteLabel:
-                                        "Catatan Verifikasi Bukti (wajib)",
-                                      notePlaceholder:
-                                        "Misal: Terverifikasi via Tiket Chat + lampiran buku tabungan...",
-                                      onConfirm: async (reason) => {
-                                        setConfirmState(null);
-                                        const r = await fetch(
-                                          "/api/admin/controls",
-                                          {
-                                            method: "POST",
-                                            headers: {
-                                              "Content-Type":
-                                                "application/json",
-                                            },
-                                            body: JSON.stringify({
-                                              action: "UNLOCK_USER_BANK",
-                                              targetUserId: m.id,
-                                              reason,
-                                            }),
-                                          }
-                                        );
-                                        const rd = await r.json().catch(() => ({}));
-                                        if (r.ok) {
-                                          notify(
-                                            "Kunci rekening member berhasil dibuka."
-                                          );
-                                          void refreshMembersOnly();
-                                        } else {
-                                          notify(
-                                            rd.error || "Gagal membuka kunci rekening.",
-                                            "error"
-                                          );
-                                        }
-                                      },
-                                    })
-                                  }
+                                  onClick={() => setUnlockTarget(m)}
                                 >
                                   Buka Bank
                                 </Button>
                               )}
+                              {role === "DEVELOPER" &&
+                                isBankCooldownActive(
+                                  m.bankAccount?.wdCooldownUntil
+                                ) && (
+                                  <Button
+                                    size="sm"
+                                    variant="soft"
+                                    onClick={() =>
+                                      setConfirmState({
+                                        open: true,
+                                        title: `Cabut Masa Tunggu WD 24 Jam @${m.username}?`,
+                                        description:
+                                          "Tindakan khusus Pengembang Sistem untuk mencabut masa tunggu keamanan rekening baru sebelum 24 jam berakhir.",
+                                        confirmLabel: "Cabut Masa Tunggu",
+                                        variant: "danger",
+                                        requireNote: true,
+                                        noteLabel: "Alasan darurat (wajib)",
+                                        notePlaceholder:
+                                          "Misal: Verifikasi darurat selesai bersama pemilik rekening...",
+                                        onConfirm: async (reason) => {
+                                          setConfirmState(null);
+                                          const r = await fetch(
+                                            "/api/admin/controls",
+                                            {
+                                              method: "POST",
+                                              headers: {
+                                                "Content-Type":
+                                                  "application/json",
+                                              },
+                                              body: JSON.stringify({
+                                                action: "CLEAR_BANK_COOLDOWN",
+                                                targetUserId: m.id,
+                                                reason,
+                                              }),
+                                            }
+                                          );
+                                          const rd = await r
+                                            .json()
+                                            .catch(() => ({}));
+                                          if (r.ok) {
+                                            notify(
+                                              `Masa tunggu WD 24 jam @${m.username} dicabut.`
+                                            );
+                                            void refreshMembersOnly();
+                                          } else {
+                                            notify(
+                                              normalizeUserErrorMessage(
+                                                rd.error,
+                                                "Gagal mencabut masa tunggu WD."
+                                              ),
+                                              "error"
+                                            );
+                                          }
+                                        },
+                                      })
+                                    }
+                                  >
+                                    Cabut Tunggu WD
+                                  </Button>
+                                )}
                             </div>
                           </div>
                         ))}
@@ -1472,23 +1488,30 @@ export default function CorporatePortalPage() {
                                   </Badge>
                                 </td>
                                 <td className="py-3 px-3 text-right">
-                                  <div className="inline-flex gap-1.5">
+                                  <div className="inline-flex flex-wrap justify-end gap-1.5">
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      onClick={() => setResetTarget(m)}
+                                    >
+                                      Bantu Reset Password
+                                    </Button>
                                     <Button
                                       size="sm"
                                       variant="secondary"
                                       onClick={() =>
                                         setConfirmState({
                                           open: true,
-                                          title: `Masuk ke Akun @${m.username} (Impersonate)`,
+                                          title: `Aktifkan Mode Bantuan untuk @${m.username}`,
                                           description:
-                                            "Anda akan masuk ke akun member tanpa login. Seluruh aktivitas akan dicatat di Audit Log.",
-                                          confirmLabel: "Masuk ke Akun Member",
+                                            "Mode Bantuan bersifat hanya baca untuk memeriksa kendala member. Aksi WD, deposit, ubah rekening, password, dan chat sebagai member tetap diblokir dan dicatat di Audit Log.",
+                                          confirmLabel: "Masuk Mode Bantuan",
                                           variant: "primary",
                                           requireNote: true,
                                           noteLabel:
-                                            "Catatan / Alasan Impersonate (wajib)",
+                                            "Alasan / Nomor Tiket Bantuan (wajib)",
                                           notePlaceholder:
-                                            "Misal: Membantu cek kendala tiket atau verifikasi saldo...",
+                                            "Misal: Tiket #... — cek kendala tampilan slot atau saldo...",
                                           onConfirm: async (reason) => {
                                             setConfirmState(null);
                                             const r = await fetch(
@@ -1512,8 +1535,10 @@ export default function CorporatePortalPage() {
                                             } else {
                                               const d = await r.json();
                                               notify(
-                                                d.error ||
-                                                  "Gagal impersonate.",
+                                                normalizeUserErrorMessage(
+                                                  d.error,
+                                                  "Gagal mengaktifkan Mode Bantuan."
+                                                ),
                                                 "error"
                                               );
                                             }
@@ -1521,7 +1546,7 @@ export default function CorporatePortalPage() {
                                         })
                                       }
                                     >
-                                      Impersonate
+                                      Mode Bantuan
                                     </Button>
                                     <Button
                                       size="sm"
@@ -1600,49 +1625,73 @@ export default function CorporatePortalPage() {
                                       <Button
                                         size="sm"
                                         variant="secondary"
-                                        onClick={() =>
-                                          setConfirmState({
-                                            open: true,
-                                            title: `Buka Kunci Rekening @${m.username}`,
-                                            description:
-                                              "Pastikan member telah menghubungi via Live Chat dan melampirkan bukti kepemilikan rekening yang valid.",
-                                            confirmLabel: "Buka Kunci Bank",
-                                            variant: "danger",
-                                            requireNote: true,
-                                            noteLabel:
-                                              "Catatan Verifikasi Bukti (wajib)",
-                                            notePlaceholder:
-                                              "Misal: Terverifikasi via Tiket Chat + lampiran buku tabungan...",
-                                            onConfirm: async (reason) => {
-                                              setConfirmState(null);
-                                              const r = await fetch(
-                                                "/api/admin/controls",
-                                                {
-                                                  method: "POST",
-                                                  headers: {
-                                                    "Content-Type":
-                                                      "application/json",
-                                                  },
-                                                  body: JSON.stringify({
-                                                    action: "UNLOCK_USER_BANK",
-                                                    targetUserId: m.id,
-                                                    reason,
-                                                  }),
-                                                }
-                                              );
-                                              if (r.ok) {
-                                                notify(
-                                                  "Kunci rekening member berhasil dibuka."
-                                                );
-                                                void refreshMembersOnly();
-                                              }
-                                            },
-                                          })
-                                        }
+                                        onClick={() => setUnlockTarget(m)}
                                       >
                                         Buka Bank
                                       </Button>
                                     )}
+                                    {role === "DEVELOPER" &&
+                                      isBankCooldownActive(
+                                        m.bankAccount?.wdCooldownUntil
+                                      ) && (
+                                        <Button
+                                          size="sm"
+                                          variant="soft"
+                                          onClick={() =>
+                                            setConfirmState({
+                                              open: true,
+                                              title: `Cabut Masa Tunggu WD 24 Jam @${m.username}?`,
+                                              description:
+                                                "Tindakan khusus Pengembang Sistem untuk mencabut masa tunggu keamanan rekening baru sebelum 24 jam berakhir.",
+                                              confirmLabel: "Cabut Masa Tunggu",
+                                              variant: "danger",
+                                              requireNote: true,
+                                              noteLabel:
+                                                "Alasan darurat (wajib)",
+                                              notePlaceholder:
+                                                "Misal: Verifikasi darurat selesai bersama pemilik rekening...",
+                                              onConfirm: async (reason) => {
+                                                setConfirmState(null);
+                                                const r = await fetch(
+                                                  "/api/admin/controls",
+                                                  {
+                                                    method: "POST",
+                                                    headers: {
+                                                      "Content-Type":
+                                                        "application/json",
+                                                    },
+                                                    body: JSON.stringify({
+                                                      action:
+                                                        "CLEAR_BANK_COOLDOWN",
+                                                      targetUserId: m.id,
+                                                      reason,
+                                                    }),
+                                                  }
+                                                );
+                                                const rd = await r
+                                                  .json()
+                                                  .catch(() => ({}));
+                                                if (r.ok) {
+                                                  notify(
+                                                    `Masa tunggu WD 24 jam @${m.username} dicabut.`
+                                                  );
+                                                  void refreshMembersOnly();
+                                                } else {
+                                                  notify(
+                                                    normalizeUserErrorMessage(
+                                                      rd.error,
+                                                      "Gagal mencabut masa tunggu WD."
+                                                    ),
+                                                    "error"
+                                                  );
+                                                }
+                                              },
+                                            })
+                                          }
+                                        >
+                                          Cabut Tunggu WD
+                                        </Button>
+                                      )}
                                   </div>
                                 </td>
                               </tr>
@@ -2279,6 +2328,21 @@ export default function CorporatePortalPage() {
           onConfirm={confirmState.onConfirm}
         />
       )}
+
+      <AdminResetPasswordModal
+        member={resetTarget}
+        onClose={() => setResetTarget(null)}
+        onSuccess={(msg) => notify(msg)}
+      />
+
+      <AdminUnlockBankModal
+        member={unlockTarget}
+        onClose={() => setUnlockTarget(null)}
+        onSuccess={(msg) => {
+          notify(msg);
+          void refreshMembersOnly();
+        }}
+      />
     </AppShell>
   );
 }

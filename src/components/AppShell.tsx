@@ -404,18 +404,18 @@ export function AppShell({
           </div>
         </header>
 
-        {/* IMPERSONATE BANNER */}
+        {/* MODE BANTUAN BANNER */}
         {impersonatorId && (
           <div className="bg-amber-500 text-white px-4 md:px-8 py-2 text-xs font-semibold flex items-center justify-between gap-2">
             <span>
-              Mode Layanan Admin (Impersonate aktif pada @{username})
+              Mode Bantuan Admin aktif (hanya baca) pada @{username}
             </span>
             <button
               type="button"
               onClick={handleStopImpersonate}
-              className="min-h-[36px] px-2 underline font-bold shrink-0"
+              className="min-h-[44px] px-2.5 underline font-bold shrink-0"
             >
-              Kembali ke Admin
+              Keluar Mode Bantuan
             </button>
           </div>
         )}

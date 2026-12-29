@@ -80,6 +80,10 @@ function MemberDashboardInner() {
       }
       if (res.status === 403) {
         const errJson = await res.json().catch(() => null);
+        if (errJson?.mustChangePassword) {
+          window.location.href = "/buat-password-baru";
+          return;
+        }
         setLoadError(
           errJson?.error ||
             "Akun Anda sedang ditangguhkan sementara. Hubungi Admin melalui Pusat Bantuan."

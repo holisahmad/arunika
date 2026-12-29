@@ -18,6 +18,10 @@ import {
 } from "@/lib/bank-helpers";
 import { normalizeWhatsappId } from "@/lib/auth-helpers";
 import { DashboardData, formatCycleStatusId } from "./types";
+import {
+  formatCooldownEndId,
+  isBankCooldownActive,
+} from "@/lib/admin-assistance";
 
 interface ProfileTabProps {
   data: DashboardData;
@@ -288,8 +292,8 @@ export function ProfileTab({
       {isImpersonating && (
         <StatusBanner
           tone="warning"
-          title="Mode Impersonate Admin Aktif"
-          description="Demi keamanan, aksi sensitif (ubah WhatsApp, buat/ubah password, dan kunci rekening) dinonaktifkan selama sesi impersonate."
+          title="Mode Bantuan Admin Aktif (Hanya Baca)"
+          description="Demi keamanan, aksi sensitif (ubah WhatsApp, buat/ubah password, kunci rekening, deposit, dan penarikan dana) dinonaktifkan selama Mode Bantuan."
         />
       )}
 
@@ -675,6 +679,15 @@ export function ProfileTab({
                 rekening hanya dapat diproses melalui verifikasi ketat Admin
                 Member dengan melampirkan bukti kepemilikan.
               </p>
+              {isBankCooldownActive(data.bankAccount.wdCooldownUntil) && (
+                <StatusBanner
+                  tone="warning"
+                  title="Masa Tunggu Keamanan WD (24 Jam)"
+                  description={`Karena rekening baru saja dibuka atau diperbarui, pengajuan WD sementara ditahan hingga ${formatCooldownEndId(
+                    data.bankAccount.wdCooldownUntil
+                  )}.`}
+                />
+              )}
               <Button
                 variant="soft"
                 fullWidth

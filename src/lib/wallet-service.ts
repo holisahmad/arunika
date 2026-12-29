@@ -9,6 +9,11 @@ import {
   MATRIX_CONSTANTS,
   calculateWithdrawalBreakdown,
 } from "./matrix-math";
+import {
+  BANK_UNLOCK_COOLDOWN_HOURS,
+  formatCooldownEndId,
+  isBankCooldownActive,
+} from "./admin-assistance";
 
 export async function requestWithdrawal(
   userId: string,
@@ -38,6 +43,12 @@ export async function requestWithdrawal(
     if (!user.bankAccount || !user.bankAccount.isLocked) {
       throw new Error(
         "Silakan lengkapi dan kunci rekening bank tujuan terlebih dahulu."
+      );
+    }
+    if (isBankCooldownActive(user.bankAccount.wdCooldownUntil)) {
+      const untilLabel = formatCooldownEndId(user.bankAccount.wdCooldownUntil);
+      throw new Error(
+        `Masa tunggu keamanan 24 jam setelah pembukaan kunci rekening masih aktif hingga ${untilLabel}.`
       );
     }
 
@@ -431,7 +442,13 @@ export async function updateOrLockBankAccount(
       );
     }
 
-    // Sistem otomatis mengunci rekening setelah dikonfirmasi oleh member
+    // Sistem otomatis mengunci rekening setelah dikonfirmasi oleh member.
+    // Jika rekening sudah pernah ada sebelumnya (hasil buka kunci admin), pasang masa tunggu WD 24 jam.
+    const isReLockAfterUnlock = Boolean(existingRows[0]);
+    const cooldownUntil = isReLockAfterUnlock
+      ? new Date(Date.now() + BANK_UNLOCK_COOLDOWN_HOURS * 60 * 60 * 1000)
+      : null;
+
     return tx.bankAccount.upsert({
       where: { userId },
       create: {
@@ -448,6 +465,7 @@ export async function updateOrLockBankAccount(
         accountHolderName: input.accountHolderName.trim(),
         isLocked: true,
         lockedAt: new Date(),
+        ...(isReLockAfterUnlock ? { wdCooldownUntil: cooldownUntil } : {}),
       },
     });
   });

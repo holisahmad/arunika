@@ -10,6 +10,7 @@ import {
   getClientIp,
   recordFailedLogin,
 } from "@/lib/rate-limit";
+import { isTempPasswordExpired } from "@/lib/admin-assistance";
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(2),
@@ -62,6 +63,8 @@ export async function POST(request: Request) {
         passwordHash: true,
         isSuspended: true,
         sessionVersion: true,
+        mustChangePassword: true,
+        tempPasswordExpiresAt: true,
       },
     });
 
@@ -91,6 +94,21 @@ export async function POST(request: Request) {
       );
     }
 
+    if (
+      isTempPasswordExpired(
+        user.mustChangePassword,
+        user.tempPasswordExpiresAt
+      )
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Password sementara Anda telah kedaluwarsa (melebihi 24 jam). Silakan hubungi Admin atau Leader untuk membuat password sementara baru.",
+        },
+        { status: 403 }
+      );
+    }
+
     clearFailedLogin(idLower);
 
     const token = await signSessionToken({
@@ -98,10 +116,12 @@ export async function POST(request: Request) {
       role: user.role,
       username: user.username,
       sessionVersion: user.sessionVersion,
+      mustChangePassword: user.mustChangePassword,
     });
 
     const res = NextResponse.json({
       ok: true,
+      mustChangePassword: user.mustChangePassword,
       user: { id: user.id, username: user.username, role: user.role },
     });
     res.cookies.set(SESSION_COOKIE_NAME, token, {

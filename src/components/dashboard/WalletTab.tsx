@@ -14,6 +14,10 @@ import { BottomSheet } from "@/components/BottomSheet";
 import { formatLedgerBucketLabel } from "@/lib/deposit-invoice";
 import { MATRIX_CONSTANTS } from "@/lib/matrix-math";
 import { formatWithdrawalSourceLabel } from "@/lib/ui-labels";
+import {
+  formatCooldownEndId,
+  isBankCooldownActive,
+} from "@/lib/admin-assistance";
 import { DashboardData } from "./types";
 
 interface WalletTabProps {
@@ -103,11 +107,17 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
   }
 
   const isBankLocked = Boolean(data.bankAccount?.isLocked);
+  const cooldownActive = isBankCooldownActive(data.bankAccount?.wdCooldownUntil);
+  const cooldownEndLabel = formatCooldownEndId(
+    data.bankAccount?.wdCooldownUntil
+  );
   let blockReason: string | null = null;
   if (data.user.isWdFrozen) {
     blockReason = "Penarikan dana akun Anda sedang dibekukan oleh admin.";
   } else if (!isBankLocked) {
     blockReason = "Kunci rekening tujuan di menu Profil sebelum mengajukan WD.";
+  } else if (cooldownActive) {
+    blockReason = `Masa tunggu keamanan 24 jam setelah pembukaan kunci rekening aktif hingga ${cooldownEndLabel}.`;
   } else if (cycleReqUnmet) {
     blockReason = cycleReqUnmet;
   } else if (grossPreview < minWd) {

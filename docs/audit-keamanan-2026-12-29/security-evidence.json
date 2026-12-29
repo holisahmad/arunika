@@ -1,0 +1,74 @@
+{
+  "headersCheck": {
+    "xContentTypeOptions": "nosniff",
+    "xFrameOptions": "DENY",
+    "referrerPolicy": "strict-origin-when-cross-origin",
+    "permissionsPolicy": "camera=(), microphone=(), geolocation=()",
+    "coop": "same-origin-allow-popups",
+    "csp": null,
+    "hsts": null
+  },
+  "unauthChecks": {
+    "GET /api/member/dashboard": 401,
+    "GET /api/corporate/overview": 401,
+    "GET /api/admin/members": 401,
+    "POST /api/admin/controls": 401,
+    "GET /api/deposits": 401,
+    "GET /api/withdrawals": 401,
+    "GET /api/tickets": 401,
+    "GET /api/ebooks": 401,
+    "PUT /api/bank-account": 401
+  },
+  "massAssignment": {
+    "regStatus": 200,
+    "actualRole": "MEMBER",
+    "actualDevBalance": 0
+  },
+  "bruteForceLogin": [
+    401,
+    401,
+    401,
+    401,
+    401,
+    429,
+    429,
+    429,
+    429,
+    429,
+    429,
+    429
+  ],
+  "sessionInvalidation": {
+    "changePasswordStatus": 200,
+    "oldSessionAfterPwChangeStatus": 401,
+    "suspendStatus": 200,
+    "sessionAfterSuspendStatus": 401
+  },
+  "idorChecks": {
+    "memberAReadTicketBStatus": 403,
+    "memberAReviewDepositStatus": 403
+  },
+  "impersonateRestrictions": {
+    "changePassword": 403,
+    "updateProfile": 403,
+    "lockBank": 403,
+    "createTicket": 403,
+    "adminControls": 403
+  },
+  "fileAndTraversal": {
+    "svgUploadStatus": 400,
+    "traversalProofStatus": 400,
+    "traversalChatStatus": 400,
+    "memberPdfStreamStatus": 403
+  },
+  "criticalControlsServer": {
+    "freezeNoReasonStatus": 400,
+    "freezeAllNoWordStatus": 400,
+    "regWhileFrozenStatus": 503
+  },
+  "roleIsolation": {
+    "companyControlsStatus": 403,
+    "adminDevSettingStatus": 403,
+    "adminSuspendUserStatus": 403
+  }
+}

@@ -61,8 +61,16 @@ export async function GET(request: Request) {
         isSuspended: true,
         isWdFrozen: true,
         createdAt: true,
+        referredBy: {
+          select: { username: true, fullName: true },
+        },
         bankAccount: {
-          select: { isLocked: true, bankName: true, accountNumber: true },
+          select: {
+            isLocked: true,
+            bankName: true,
+            accountNumber: true,
+            wdCooldownUntil: true,
+          },
         },
         cycles: {
           orderBy: { cycleNumber: "desc" },
@@ -84,6 +92,9 @@ export async function GET(request: Request) {
     isSuspended: m.isSuspended,
     isWdFrozen: m.isWdFrozen,
     createdAt: m.createdAt,
+    referredBy: m.referredBy
+      ? { username: m.referredBy.username, fullName: m.referredBy.fullName }
+      : null,
     cycleStatus: m.cycles[0]?.status ?? "REGISTERED_UNPAID",
     currentStage: m.cycles[0]?.currentStage ?? 0,
     bankAccount: m.bankAccount
@@ -91,6 +102,9 @@ export async function GET(request: Request) {
           isLocked: m.bankAccount.isLocked,
           bankName: m.bankAccount.bankName,
           maskedNumber: maskAccountNumber(m.bankAccount.accountNumber),
+          wdCooldownUntil: m.bankAccount.wdCooldownUntil
+            ? m.bankAccount.wdCooldownUntil.toISOString()
+            : null,
         }
       : null,
   }));

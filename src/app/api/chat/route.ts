@@ -27,6 +27,15 @@ export async function GET(request: Request) {
   if (!session) {
     return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
+  if (session.mustChangePassword) {
+    return NextResponse.json(
+      {
+        error: "Anda wajib membuat password baru terlebih dahulu.",
+        mustChangePassword: true,
+      },
+      { status: 403 }
+    );
+  }
 
   const isAdmin =
     session.role === UserRole.ADMIN_MEMBER ||
@@ -132,6 +141,15 @@ export async function POST(request: Request) {
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
+  }
+  if (session.mustChangePassword) {
+    return NextResponse.json(
+      {
+        error: "Anda wajib membuat password baru terlebih dahulu.",
+        mustChangePassword: true,
+      },
+      { status: 403 }
+    );
   }
 
   if (session.impersonatorId) {

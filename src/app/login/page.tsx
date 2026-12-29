@@ -18,6 +18,9 @@ export default async function LoginPage({
   const safeNext = sanitizeNextPath(next);
 
   if (session) {
+    if (session.mustChangePassword) {
+      redirect("/buat-password-baru");
+    }
     redirect(safeNext || getDefaultHomeForRole(session.role));
   }
 

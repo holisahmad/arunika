@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Aksi sensitif ubah/buat password tidak diizinkan saat mode impersonate admin.",
+          "Aksi sensitif ubah atau buat password tidak diizinkan saat Mode Bantuan Admin aktif.",
       },
       { status: 403 }
     );
@@ -55,7 +55,13 @@ export async function POST(request: Request) {
 
     const user = await prisma.user.findUnique({
       where: { id: session.userId },
-      select: { id: true, username: true, role: true, passwordHash: true },
+      select: {
+        id: true,
+        username: true,
+        role: true,
+        passwordHash: true,
+        mustChangePassword: true,
+      },
     });
     if (!user) {
       return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
@@ -96,6 +102,8 @@ export async function POST(request: Request) {
       where: { id: user.id },
       data: {
         passwordHash: newHash,
+        mustChangePassword: false,
+        tempPasswordExpiresAt: null,
         sessionVersion: { increment: 1 },
       },
       select: { id: true, username: true, role: true, sessionVersion: true },
@@ -103,7 +111,11 @@ export async function POST(request: Request) {
 
     await recordAuditLog({
       actorId: session.userId,
-      action: isInitialSet ? "SET_INITIAL_PASSWORD" : "CHANGE_PASSWORD",
+      action: user.mustChangePassword
+        ? "COMPLETE_TEMP_PASSWORD_RESET"
+        : isInitialSet
+        ? "SET_INITIAL_PASSWORD"
+        : "CHANGE_PASSWORD",
       targetUserId: user.id,
     });
 
@@ -114,6 +126,7 @@ export async function POST(request: Request) {
       role: updated.role,
       username: updated.username,
       sessionVersion: updated.sessionVersion,
+      mustChangePassword: false,
     });
 
     const res = NextResponse.json({
