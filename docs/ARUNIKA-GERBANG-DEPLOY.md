@@ -126,3 +126,22 @@ Go-live hanya bila semua ini benar:
 - [ ] Monitoring health, alert, log rotation, dan backup otomatis aktif.
 - [ ] Smoke test publik, member, dan korporat lolos.
 - [ ] Penanggung jawab pantauan awal dan prosedur freeze/rollback disepakati.
+
+## Aktivasi Payment Gateway Otomatis (Xendit Sandbox / Production)
+
+1. **Environment Server** (isi di server saja, jangan commit):
+   - `PAYMENT_GATEWAY_PROVIDER=xendit`
+   - `PAYMENT_GATEWAY_MODE=sandbox` *(ganti `production` saat live)*
+   - `XENDIT_SECRET_KEY=...` *(Secret Key dari Dashboard Xendit)*
+   - `XENDIT_WEBHOOK_TOKEN=...` *(Callback Verification Token dari Xendit)*
+   - `XENDIT_QRIS_ENABLED=true`
+   - `XENDIT_VA_BANKS=BCA,BNI,BRI,MANDIRI,PERMATA`
+   - `XENDIT_DISBURSEMENT_ENABLED=true`
+2. **Webhook URL di Dashboard Xendit**:
+   - Daftarkan `https://DOMAIN_FINAL/api/webhooks/xendit` untuk event **QR Codes**, **Virtual Account (FVA) Paid**, dan **Disbursement**.
+3. **Ceklis Go-Live Gateway**:
+   - [ ] Test deposit QRIS & VA di mode `sandbox` (nominal persis termasuk biaya bank & kode unik).
+   - [ ] Test webhook dibayar mengaktifkan slot FIFO, bonus, dan ledger Developer.
+   - [ ] Test disbursement WD (di bawah Rp2.000.000 langsung & >= Rp2.000.000 setelah persetujuan kedua).
+   - [ ] Verifikasi `DEPOSIT_BANK_FEE` dan `WD_BANK_FEE` di Pengaturan Sistem (bawaan Rp5.000).
+   - [ ] Pastikan `PAYMENT_GATEWAY_ALLOW_MOCK` tidak diaktifkan di produksi.
