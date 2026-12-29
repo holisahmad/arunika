@@ -20,6 +20,8 @@ export interface DashboardData {
     hasGoogle?: boolean;
     termsVersion?: string | null;
     termsAcceptedAt?: string | null;
+    notifLiveToastOptOut?: boolean;
+    notifStarterOptOut?: boolean;
     createdAt?: string;
     referredBy: {
       username: string;

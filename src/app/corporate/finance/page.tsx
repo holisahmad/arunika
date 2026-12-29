@@ -109,6 +109,28 @@ interface FinancePayload {
     description: string;
     nextStep: string;
   }>;
+  cashHealth?: {
+    canEditSnapshot: boolean;
+    withdrawableLiability: number;
+    realBankCash: number | null;
+    snapshotNote: string | null;
+    snapshotUpdatedAt: string | null;
+    snapshotUpdatedBy: string | null;
+    coverageLevel: "AMAN" | "WASPADA" | "KRITIS" | "BELUM_ADA";
+    coverageStatusLabel: string;
+    coverageRatio: number | null;
+    coverageRatioLabel: string;
+    isSnapshotStale: boolean;
+    snapshotAgeHours: number | null;
+    snapshotFreshnessLabel: string;
+    promoQueue: {
+      promoOpenSlots: number;
+      totalOpenSlots: number;
+      sharePct: number;
+      isWarning: boolean;
+      statusLabel: string;
+    };
+  };
   queues: {
     items: QueueItem[];
     page: number;
@@ -138,6 +160,9 @@ export default function CorporateFinancePage() {
   const [toastMsg, setToastMsg] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [snapshotAmountInput, setSnapshotAmountInput] = useState("");
+  const [snapshotNoteInput, setSnapshotNoteInput] = useState("");
+  const [savingSnapshot, setSavingSnapshot] = useState(false);
 
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
@@ -150,6 +175,40 @@ export default function CorporateFinancePage() {
     notePlaceholder?: string;
     onConfirm: (note: string) => Promise<void>;
   } | null>(null);
+
+  async function handleSaveSnapshot(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned = Number(snapshotAmountInput.replace(/[^0-9]/g, ""));
+    if (!Number.isFinite(cleaned) || snapshotAmountInput.trim() === "") {
+      notify("Masukkan nominal kas bank riil yang valid (angka).", "error");
+      return;
+    }
+    setSavingSnapshot(true);
+    try {
+      const res = await fetch("/api/corporate/finance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: cleaned,
+          note: snapshotNoteInput.trim() || undefined,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || "Gagal menyimpan snapshot kas bank riil.");
+      }
+      setSnapshotNoteInput("");
+      notify("Snapshot kas bank riil berhasil diperbarui dan dicatat ke audit log.");
+      await loadFinance();
+    } catch (err) {
+      notify(
+        normalizeUserErrorMessage(err, "Gagal menyimpan snapshot kas bank riil."),
+        "error"
+      );
+    } finally {
+      setSavingSnapshot(false);
+    }
+  }
 
   function notify(message: string, type: "success" | "error" = "success") {
     setToastType(type);
@@ -533,6 +592,150 @@ export default function CorporateFinancePage() {
             </div>
           </Card>
         )}
+
+        {/* INDIKATOR PERINGATAN DINI KAS & KEWAJIBAN */}
+        {data.cashHealth && (() => {
+          const ch = data.cashHealth;
+          const badgeTone =
+            ch.coverageLevel === "AMAN"
+              ? "aktif"
+              : ch.coverageLevel === "KRITIS"
+              ? "ditolak"
+              : "menunggu";
+          return (
+            <Card padding="lg" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-heading text-base md:text-lg font-bold text-zinc-900">
+                    Indikator Peringatan Dini Kas &amp; Kewajiban FIFO
+                  </h2>
+                  <p className="text-xs text-zinc-600">
+                    Perbandingan kas bank riil terhadap kewajiban siap WD (Aman &ge; 1,15x,
+                    Waspada 1,05x–&lt;1,15x, Kritis &lt; 1,05x).
+                  </p>
+                </div>
+                <Badge tone={badgeTone}>
+                  Status Kas: {ch.coverageStatusLabel} ({ch.coverageRatioLabel})
+                </Badge>
+              </div>
+
+              {(ch.coverageLevel === "KRITIS" || ch.isSnapshotStale || ch.promoQueue.isWarning) && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-1">
+                  {ch.coverageLevel === "KRITIS" && (
+                    <div className="font-bold text-[#DC2626]">
+                      Peringatan Kritis: Rasio kas bank riil di bawah 1,05x kewajiban siap WD. Hentikan penarikan kas perusahaan/dividen dan tunda batch promosi baru.
+                    </div>
+                  )}
+                  {ch.isSnapshotStale && (
+                    <div>
+                      Snapshot kas bank riil: <span className="font-semibold">{ch.snapshotFreshnessLabel}</span>.
+                    </div>
+                  )}
+                  {ch.promoQueue.isWarning && (
+                    <div>
+                      Porsi posisi promosi Tahap 1 mencapai {ch.promoQueue.sharePct}% ({ch.promoQueue.promoOpenSlots}/{ch.promoQueue.totalOpenSlots} slot terbuka). Beri jeda batch promosi agar antrean organik seimbang.
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5">
+                  <div className="text-zinc-500">Kas Bank Riil (Snapshot)</div>
+                  <div className="font-mono font-bold text-base text-zinc-900 mt-1">
+                    {ch.realBankCash !== null ? rp(ch.realBankCash) : "Belum diisi"}
+                  </div>
+                  <div className="text-[11px] text-zinc-500 mt-0.5">
+                    {ch.snapshotFreshnessLabel}
+                    {ch.snapshotUpdatedBy ? ` • @${ch.snapshotUpdatedBy}` : ""}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5">
+                  <div className="text-zinc-500">Kewajiban Siap WD</div>
+                  <div className="font-mono font-bold text-base text-zinc-900 mt-1">
+                    {rp(ch.withdrawableLiability)}
+                  </div>
+                  <div className="text-[11px] text-zinc-500 mt-0.5">
+                    {data.role === "COMPANY_MAIN"
+                      ? "Saldo member & konsultan + WD pending"
+                      : "Termasuk Saldo Pengembang & WD pending"}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5">
+                  <div className="text-zinc-500">Porsi Promosi Tahap 1</div>
+                  <div className="font-mono font-bold text-base text-zinc-900 mt-1">
+                    {ch.promoQueue.sharePct}% ({ch.promoQueue.promoOpenSlots}/{ch.promoQueue.totalOpenSlots})
+                  </div>
+                  <div className="text-[11px] text-zinc-500 mt-0.5">
+                    {ch.promoQueue.statusLabel}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5">
+                  <div className="text-zinc-500">Rekonsiliasi Wallet-Ledger</div>
+                  <div className="font-mono font-bold text-base text-zinc-900 mt-1">
+                    {data.reconciliation.statusLabel}
+                  </div>
+                  <div className="text-[11px] text-zinc-500 mt-0.5">
+                    {isDeveloper
+                      ? `Selisih: ${rp(data.reconciliation.walletVsLedgerDiff ?? 0)}`
+                      : `Selisih WD: ${rp(data.reconciliation.wdMathDiff)}`}
+                  </div>
+                </div>
+              </div>
+
+              {ch.canEditSnapshot && (
+                <form
+                  onSubmit={handleSaveSnapshot}
+                  className="rounded-xl border border-[#E5E7EB] bg-zinc-50 p-3.5 flex flex-col sm:flex-row sm:items-end gap-3"
+                >
+                  <div className="flex-1 space-y-1">
+                    <label
+                      htmlFor="real-bank-cash-input"
+                      className="block text-xs font-semibold text-zinc-800"
+                    >
+                      Perbarui Snapshot Kas Bank Riil (Rp) — tanpa mengubah ledger
+                    </label>
+                    <input
+                      id="real-bank-cash-input"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="Contoh: 150000000"
+                      value={snapshotAmountInput}
+                      onChange={(e) => setSnapshotAmountInput(e.target.value)}
+                      className={`${inputBaseClass} min-h-[44px] w-full`}
+                    />
+                  </div>
+                  <div className="flex-1 space-y-1">
+                    <label
+                      htmlFor="real-bank-cash-note"
+                      className="block text-xs font-semibold text-zinc-800"
+                    >
+                      Catatan Cek Mutasi (opsional)
+                    </label>
+                    <input
+                      id="real-bank-cash-note"
+                      type="text"
+                      placeholder="Misal: Cek saldo rekening BCA pagi"
+                      value={snapshotNoteInput}
+                      onChange={(e) => setSnapshotNoteInput(e.target.value)}
+                      className={`${inputBaseClass} min-h-[44px] w-full`}
+                    />
+                  </div>
+                  <Button
+                    type="submit"
+                    disabled={savingSnapshot}
+                    loading={savingSnapshot}
+                  >
+                    Simpan Snapshot Kas
+                  </Button>
+                </form>
+              )}
+            </Card>
+          );
+        })()}
 
         {/* REKONSILIASI & UMUR ANTREAN */}
         <div className="grid lg:grid-cols-2 gap-4">

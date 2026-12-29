@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const baseUrl = getPublicBaseUrl(await headers());
   const title = `${BRAND_CONFIG.name} — ${BRAND_CONFIG.tagline}`;
   const description = BRAND_CONFIG.shortDesc;
-  const ogImage = buildAbsoluteUrl(baseUrl, "/images/hero-parallax.webp");
+  const ogImage = buildAbsoluteUrl(baseUrl, "/images/og-arunika.png");
 
   return {
     ...(baseUrl ? { metadataBase: new URL(baseUrl) } : {}),
@@ -47,6 +47,36 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function HomePage() {
-  const publicData = await getLandingPublicData();
-  return <LandingParallax referrer={null} publicData={publicData} />;
+  const [hdrs, publicData] = await Promise.all([
+    headers(),
+    getLandingPublicData(),
+  ]);
+  const baseUrl = getPublicBaseUrl(hdrs);
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        name: BRAND_CONFIG.name,
+        description: BRAND_CONFIG.shortDesc,
+        ...(baseUrl ? { url: baseUrl } : {}),
+      },
+      {
+        "@type": "WebSite",
+        name: BRAND_CONFIG.name,
+        inLanguage: "id-ID",
+        ...(baseUrl ? { url: baseUrl } : {}),
+      },
+    ],
+  };
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+      <LandingParallax referrer={null} publicData={publicData} />
+    </>
+  );
 }

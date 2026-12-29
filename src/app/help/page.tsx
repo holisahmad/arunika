@@ -24,21 +24,21 @@ const FAQ_CATEGORIES = [
     title: "Siklus & Tahapan",
     keywords: "siklus tahap fifo antrean mitra reset",
     answer:
-      "Tahap 1 memerlukan 5 mitra dan 1 referral langsung membayar untuk naik ke Tahap 2. Tahap 2 memerlukan 5 mitra dan 2 referral baru. Tahap 3 memerlukan 5 mitra dan 5 referral sebelum Auto-Reset ke siklus baru dengan saldo & eBook tetap aman.",
+      "Tahap 1 memerlukan 5 mitra dan minimal 1 referral langsung aktif untuk naik ke Tahap 2. Tahap 2 memerlukan 5 mitra dan minimal 2 referral langsung aktif pada siklus berjalan. Tahap 3 memerlukan 5 mitra dan minimal 5 referral sebelum Auto-Reset ke siklus baru dengan saldo & eBook tetap aman.",
   },
   {
     id: "deposit",
     title: "Deposit & Kode Unik",
-    keywords: "deposit bayar transfer qris bukti kode unik 550",
+    keywords: "deposit bayar transfer qris va virtual account bukti kode unik 555",
     answer:
-      "Transfer sesuai total tagihan (Rp500.000 pendaftaran + Rp50.000 aktivasi + kode unik 3 digit, contoh Rp550.666) lalu unggah bukti transfer agar Admin dapat memverifikasi dan memasukkan akun Anda ke antrean FIFO.",
+      "Bayar sesuai total tagihan (Rp500.000 pendaftaran + Rp50.000 aktivasi + biaya layanan/bank bawaan Rp5.000 sesuai pengaturan aktif + kode unik 3 digit, contoh total Rp555.666) melalui kanal QRIS/Virtual Account otomatis atau transfer manual dengan unggah bukti transfer agar akun Anda masuk ke antrean FIFO.",
   },
   {
     id: "wd",
-    title: "Penarikan (WD) & Biaya 10%",
-    keywords: "wd penarikan tarik biaya admin 10% bersih saldo",
+    title: "Penarikan (WD) & Biaya",
+    keywords: "wd penarikan tarik biaya admin 10% bank 5000 maker checker bersih saldo",
     answer:
-      "Biaya admin 10% dipotong otomatis dari nominal pengajuan. Saldo Referral dapat ditarik kapan saja, sedangkan Saldo Siklus mengikuti syarat referral tiap tahap.",
+      "Setiap pengajuan WD dikenakan biaya admin 10% ditambah biaya bank transfer (bawaan Rp5.000 sesuai pengaturan aktif) yang ditampilkan sebelum konfirmasi. Penarikan minimal Rp2.000.000 memerlukan verifikasi dua tahap (maker-checker). Saldo Referral dapat ditarik kapan saja, sedangkan Saldo Siklus mengikuti syarat referral tiap tahap.",
   },
   {
     id: "referral",

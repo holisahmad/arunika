@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const q = (searchParams.get("q") || "").trim();
+  const q = (searchParams.get("q") || "").trim().slice(0, 64);
   const statusFilter = searchParams.get("status") || "ALL";
   const city = (searchParams.get("city") || "").trim();
   const cursor = Math.max(
@@ -24,6 +24,19 @@ export async function GET(request: Request) {
     Math.max(1, Number.parseInt(searchParams.get("limit") || "50", 10) || 50)
   );
 
+  // Optimasi ringan: awalan '@' memfokuskan pencarian prefix pada username agar lebih hemat scan
+  const searchFilter: Prisma.UserWhereInput | undefined = q
+    ? q.startsWith("@") && q.length > 1
+      ? { username: { startsWith: q.slice(1), mode: "insensitive" } }
+      : {
+          OR: [
+            { username: { contains: q, mode: "insensitive" } },
+            { fullName: { contains: q, mode: "insensitive" } },
+            { city: { contains: q, mode: "insensitive" } },
+          ],
+        }
+    : undefined;
+
   const where: Prisma.UserWhereInput = {
     role: { in: [UserRole.MEMBER, UserRole.CONSULTANT] },
     ...(city && city !== "ALL" ? { city } : {}),
@@ -34,15 +47,7 @@ export async function GET(request: Request) {
       : statusFilter === "AKTIF"
       ? { isWdFrozen: false, isSuspended: false }
       : {}),
-    ...(q
-      ? {
-          OR: [
-            { username: { contains: q, mode: "insensitive" } },
-            { fullName: { contains: q, mode: "insensitive" } },
-            { city: { contains: q, mode: "insensitive" } },
-          ],
-        }
-      : {}),
+    ...(searchFilter ? searchFilter : {}),
   };
 
   const [rows, totalMatching] = await Promise.all([

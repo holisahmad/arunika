@@ -24,6 +24,14 @@ export async function GET() {
     return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
   }
 
+  const pref = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: { notifLiveToastOptOut: true },
+  });
+  if (pref?.notifLiveToastOptOut) {
+    return NextResponse.json({ events: [], optedOut: true });
+  }
+
   const cached = getFromCache<{ events: unknown[] }>("live_activity_stages");
   if (cached) {
     return NextResponse.json(cached);

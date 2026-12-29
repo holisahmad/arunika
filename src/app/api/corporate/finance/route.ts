@@ -20,6 +20,13 @@ import {
   getWithdrawalRiskSignals,
   loadQueueRiskContext,
 } from "@/lib/anti-fraud-server";
+import {
+  REAL_BANK_CASH_SNAPSHOT_KEY,
+  evaluateCashCoverageRatio,
+  evaluatePromoQueueShare,
+  evaluateSnapshotFreshness,
+  parseRealBankSnapshot,
+} from "@/lib/cash-health";
 
 export async function GET(request: Request) {
   const auth = await requireRole([
@@ -69,7 +76,12 @@ export async function GET(request: Request) {
     periodWithdrawals,
     pendingDepositsAll,
     pendingWithdrawalsAll,
+    pendingDepAllAgg,
+    pendingWdAllAgg,
     cooldownBanksCount,
+    totalStage1OpenSlots,
+    promoStage1OpenSlots,
+    pendingWdNonDevAgg,
   ] = await Promise.all([
     prisma.deposit.groupBy({
       by: ["status"],
@@ -96,7 +108,13 @@ export async function GET(request: Request) {
     }),
     prisma.systemSetting.findMany({
       where: {
-        key: { in: ["WD_COMPANY_SHARE_PERCENT", "WD_DEVELOPER_SHARE_PERCENT"] },
+        key: {
+          in: [
+            "WD_COMPANY_SHARE_PERCENT",
+            "WD_DEVELOPER_SHARE_PERCENT",
+            REAL_BANK_CASH_SNAPSHOT_KEY,
+          ],
+        },
       },
     }),
     prisma.wallet.aggregate({
@@ -214,6 +232,8 @@ export async function GET(request: Request) {
     }),
     prisma.deposit.findMany({
       where: { status: "PENDING" },
+      orderBy: { createdAt: "asc" },
+      take: 300,
       select: {
         id: true,
         totalAmount: true,
@@ -223,6 +243,8 @@ export async function GET(request: Request) {
     }),
     prisma.withdrawal.findMany({
       where: { status: "PENDING" },
+      orderBy: { createdAt: "asc" },
+      take: 300,
       select: {
         id: true,
         grossAmount: true,
@@ -230,8 +252,29 @@ export async function GET(request: Request) {
         user: { select: { username: true } },
       },
     }),
+    prisma.deposit.aggregate({
+      where: { status: "PENDING" },
+      _count: { _all: true },
+    }),
+    prisma.withdrawal.aggregate({
+      where: { status: "PENDING" },
+      _count: { _all: true },
+      _sum: { grossAmount: true },
+    }),
     prisma.bankAccount.count({
       where: { wdCooldownUntil: { gt: new Date() } },
+    }),
+    prisma.matrixSlot.count({ where: { stage: 1, isFull: false } }),
+    prisma.matrixSlot.count({
+      where: {
+        stage: 1,
+        isFull: false,
+        cycle: { user: { accountType: "PROMO" } },
+      },
+    }),
+    prisma.withdrawal.aggregate({
+      where: { status: "PENDING", sourceType: { not: "DEVELOPER" } },
+      _sum: { grossAmount: true },
     }),
   ]);
 
@@ -573,6 +616,36 @@ export async function GET(request: Request) {
     ? companyBaseInflow + rec.companyWdFeeShare
     : depApproved?._sum.totalAmount ?? 0;
 
+  // Indikator Peringatan Dini Kas (COMPANY_MAIN tidak melihat saldo Developer)
+  const snapshotRaw = settings.find(
+    (s) => s.key === REAL_BANK_CASH_SNAPSHOT_KEY
+  )?.value;
+  const snapshot = parseRealBankSnapshot(snapshotRaw);
+  const nonDevPendingWd = pendingWdNonDevAgg._sum.grossAmount ?? 0;
+  const allPendingWd = pendingWdAllAgg._sum.grossAmount ?? 0;
+  const companyWithdrawableLiability =
+    (walletAgg._sum.referralBalance ?? 0) +
+    (walletAgg._sum.cycleWithdrawableBalance ?? 0) +
+    (walletAgg._sum.consultantBalance ?? 0) +
+    nonDevPendingWd;
+  const totalWithdrawableLiability = isCompanyMain
+    ? companyWithdrawableLiability
+    : (walletAgg._sum.referralBalance ?? 0) +
+      (walletAgg._sum.cycleWithdrawableBalance ?? 0) +
+      (walletAgg._sum.consultantBalance ?? 0) +
+      (walletAgg._sum.developerBalance ?? 0) +
+      allPendingWd;
+
+  const coverage = evaluateCashCoverageRatio(
+    snapshot?.amount ?? null,
+    totalWithdrawableLiability
+  );
+  const freshness = evaluateSnapshotFreshness(snapshot?.updatedAt ?? null);
+  const promoQueue = evaluatePromoQueueShare(
+    promoStage1OpenSlots,
+    totalStage1OpenSlots
+  );
+
   return NextResponse.json({
     role,
     currentActorId: auth.session.userId,
@@ -611,6 +684,11 @@ export async function GET(request: Request) {
         : {}),
     },
     ageBuckets,
+    pendingQueueMeta: {
+      pendingDepositTotal: pendingDepAllAgg._count._all,
+      pendingWithdrawalTotal: pendingWdAllAgg._count._all,
+      sampleLimit: 300,
+    },
     dailyFlow,
     reconciliation: {
       statusLabel: rec.statusLabel,
@@ -625,6 +703,22 @@ export async function GET(request: Request) {
         : {}),
     },
     exceptions,
+    cashHealth: {
+      canEditSnapshot: !isCompanyMain,
+      withdrawableLiability: totalWithdrawableLiability,
+      realBankCash: snapshot?.amount ?? null,
+      snapshotNote: snapshot?.note ?? null,
+      snapshotUpdatedAt: snapshot?.updatedAt ?? null,
+      snapshotUpdatedBy: snapshot?.updatedByUsername ?? null,
+      coverageLevel: coverage.level,
+      coverageStatusLabel: coverage.statusLabel,
+      coverageRatio: coverage.ratio,
+      coverageRatioLabel: coverage.ratioLabel,
+      isSnapshotStale: freshness.isStale,
+      snapshotAgeHours: freshness.ageHours,
+      snapshotFreshnessLabel: freshness.label,
+      promoQueue,
+    },
     queues: {
       items: pagedQueues,
       page: safePage,
@@ -632,4 +726,67 @@ export async function GET(request: Request) {
       totalItems,
     },
   });
+}
+
+export async function POST(request: Request) {
+  const auth = await requireRole([UserRole.DEVELOPER, UserRole.ADMIN_MEMBER]);
+  if ("error" in auth) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json(
+      { error: "Format permintaan snapshot kas tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  const rawAmount = Number(body.amount);
+  if (!Number.isFinite(rawAmount) || rawAmount < 0 || rawAmount > 100_000_000_000) {
+    return NextResponse.json(
+      { error: "Nominal kas bank riil harus berupa angka Rp0 atau lebih." },
+      { status: 400 }
+    );
+  }
+
+  const amount = Math.round(rawAmount);
+  const note =
+    typeof body.note === "string" && body.note.trim()
+      ? body.note.trim().slice(0, 160)
+      : null;
+
+  const actor = await prisma.user.findUnique({
+    where: { id: auth.session.userId },
+    select: { username: true },
+  });
+
+  const payload = {
+    amount,
+    note,
+    updatedAt: new Date().toISOString(),
+    updatedByUsername: actor?.username ?? auth.session.role,
+  };
+
+  await prisma.$transaction(async (tx) => {
+    await tx.systemSetting.upsert({
+      where: { key: REAL_BANK_CASH_SNAPSHOT_KEY },
+      update: { value: JSON.stringify(payload) },
+      create: {
+        key: REAL_BANK_CASH_SNAPSHOT_KEY,
+        value: JSON.stringify(payload),
+      },
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId: auth.session.userId,
+        action: "REAL_BANK_CASH_SNAPSHOT_UPDATED",
+        metadataJson: JSON.stringify(payload),
+      },
+    });
+  });
+
+  return NextResponse.json({ ok: true, snapshot: payload });
 }

@@ -1,9 +1,24 @@
 import React from "react";
+import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { BRAND_CONFIG } from "@/config/brand";
 import { CURRENT_TERMS_VERSION } from "@/lib/auth-helpers";
 import { PublicShell } from "@/components/PublicShell";
 import { Card } from "@/components/ui/Card";
+import { buildAbsoluteUrl, getPublicBaseUrl } from "@/lib/landing-data";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const baseUrl = getPublicBaseUrl(await headers());
+  return {
+    ...(baseUrl ? { metadataBase: new URL(baseUrl) } : {}),
+    alternates: { canonical: buildAbsoluteUrl(baseUrl, "/ketentuan") },
+    title: `Ketentuan & Kebijakan Privasi — ${BRAND_CONFIG.name}`,
+    description: `Aturan penggunaan, transparansi antrean FIFO 3-tahap, biaya layanan, dan kebijakan privasi resmi ${BRAND_CONFIG.name}.`,
+  };
+}
 
 export default function KetentuanPage() {
   return (
@@ -45,15 +60,21 @@ export default function KetentuanPage() {
 
           <section className="space-y-1.5">
             <h2 className="font-heading font-bold text-base text-zinc-900">
-              2. Deposit, Penolakan Bukti, &amp; Biaya Penarikan (WD) 10%
+              2. Deposit, Penolakan Bukti, Biaya Layanan, &amp; Penarikan (WD)
             </h2>
             <p>
-              Deposit diverifikasi secara manual oleh Admin Member sesuai nominal
-              tagihan beserta kode unik. Apabila bukti transfer ditolak karena
-              nominal atau keterangan tidak sesuai, Anda dapat melihat alasan
-              penolakan dan mengajukan ulang bukti yang valid. Setiap pengajuan
-              penarikan dana (WD) dikenakan biaya admin 10% yang dipotong
-              langsung dari nominal pengajuan.
+              Deposit dapat dilakukan melalui transfer manual yang diverifikasi
+              Admin Member atau kanal pembayaran otomatis (QRIS / Virtual
+              Account) yang aktif di halaman Deposit, sesuai total tagihan
+              (pendaftaran Rp500.000 + aktivasi Rp50.000 + biaya layanan/bank
+              bawaan Rp5.000 sesuai pengaturan aktif + kode unik 3 digit).
+              Apabila bukti transfer manual ditolak karena nominal atau
+              keterangan tidak sesuai, Anda dapat melihat alasan penolakan dan
+              mengajukan ulang bukti yang valid. Setiap pengajuan penarikan
+              dana (WD) dikenakan biaya admin 10% ditambah biaya bank transfer
+              (bawaan Rp5.000 sesuai pengaturan aktif) yang ditampilkan sebelum
+              konfirmasi, serta memerlukan verifikasi dua tahap (maker-checker)
+              untuk nominal Rp2.000.000 ke atas.
             </p>
           </section>
 
@@ -64,9 +85,10 @@ export default function KetentuanPage() {
             <p>
               Rekening bank atau e-wallet yang sudah dikunci (Bank Lock) bersifat
               mengikat demi keamanan pencairan dana dan hanya dapat diubah melalui
-              verifikasi ketat Admin Member. Pelanggaran ketentuan, penyalahgunaan
-              sistem, atau aktivitas penipuan dapat mengakibatkan pembekuan WD
-              atau penangguhan (suspend) akun.
+              verifikasi ketat Admin Member, dengan masa tunggu penarikan dana
+              (WD) selama 24 jam setelah rekening dibuka kuncinya. Pelanggaran
+              ketentuan, penyalahgunaan sistem, atau aktivitas penipuan dapat
+              mengakibatkan pembekuan WD atau penangguhan (suspend) akun.
             </p>
           </section>
 
@@ -85,15 +107,28 @@ export default function KetentuanPage() {
 
           <section className="space-y-1.5">
             <h2 className="font-heading font-bold text-base text-zinc-900">
-              5. Privasi Data, Retensi, &amp; Kontak Bantuan
+              5. Privasi Data, Retensi, Hak Member, &amp; Penanganan Insiden
             </h2>
             <p>
-              Data pribadi (email, nomor WhatsApp aktif, kota domisili, dan
-              rekening tujuan WD) hanya digunakan untuk keperluan operasional
+              Data pribadi (nama, email, nomor WhatsApp aktif, kota domisili,
+              serta rekening tujuan WD) hanya digunakan untuk keperluan operasional
               komunitas, verifikasi transaksi, audit keamanan, dan layanan
-              bantuan resmi. Data disimpan selama akun aktif dan selama
-              diperlukan untuk jejak audit transaksi. Jika membutuhkan bantuan,
-              hubungi Admin melalui{" "}
+              bantuan resmi. Bukti transfer dan lampiran tiket bantuan disimpan
+              secara privat untuk jejak audit transaksi maksimal 2 tahun atau
+              selama diperlukan secara hukum, sedangkan backup basis data
+              terenkripsi dirotasi berkala maksimal 30 hari.
+            </p>
+            <p>
+              Setiap member memiliki hak untuk: (a) memperbarui kota domisili
+              dan nomor WhatsApp melalui tab Profil, (b) mengunduh salinan data
+              pribadinya (ekspor JSON mandiri), dan (c) mengajukan anonimisasi
+              akun apabila saldo dompet sudah Rp0 dan tidak ada transaksi
+              berstatus menunggu (data identitas pribadi dihapus sementara jejak
+              mutasi ledger dan antrean FIFO tetap terjaga untuk rekonsiliasi).
+              Apabila terjadi insiden kebocoran data, pengelola akan melakukan
+              pembekuan darurat, rotasi kredensial, audit forensik, dan
+              pemberitahuan kepada pihak terdampak maksimal 3×24 jam. Hubungi
+              Admin melalui{" "}
               <Link
                 href="/help"
                 className="font-semibold text-[#991B1B] underline inline-flex items-center min-h-[44px]"

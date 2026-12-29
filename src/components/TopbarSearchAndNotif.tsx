@@ -7,6 +7,7 @@ import { Bell, HelpCircle, Search, X } from "lucide-react";
 import { BRAND_CONFIG } from "@/config/brand";
 import { BottomSheet } from "./BottomSheet";
 import type { NotificationItem } from "@/app/api/notifications/route";
+export type { NotificationItem };
 
 const HELP_TOPICS = [
   { label: "Siklus & Tahapan", query: "siklus" },
@@ -152,66 +153,69 @@ export function TopbarSearchButton({
   );
 }
 
+export interface SharedNotificationState {
+  items: NotificationItem[];
+  loaded: boolean;
+  loadingNotif: boolean;
+  notifError: string | null;
+  unreadCount: number;
+  reload: () => Promise<void>;
+  markAllSeen: () => void;
+}
+
 export function TopbarNotificationBell({
   userScope,
+  shared,
 }: {
   userScope?: string;
+  shared?: SharedNotificationState;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [desktopOpen, setDesktopOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [items, setItems] = useState<NotificationItem[]>([]);
-  const [viewerKey, setViewerKey] = useState(userScope || "anon");
-  const [loaded, setLoaded] = useState(false);
-  const [loadingNotif, setLoadingNotif] = useState(true);
-  const [notifError, setNotifError] = useState<string | null>(null);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [localItems, setLocalItems] = useState<NotificationItem[]>([]);
+  const [localLoaded, setLocalLoaded] = useState(false);
+  const [localLoadingNotif, setLocalLoadingNotif] = useState(!shared);
+  const [localNotifError, setLocalNotifError] = useState<string | null>(null);
+  const [localUnreadCount, setLocalUnreadCount] = useState(0);
 
-  const storageKey = `arunika_notif_seen_at_${viewerKey}`;
-
-  const computeUnread = useCallback(
-    (list: NotificationItem[], key: string) => {
-      try {
-        const seenAt = localStorage.getItem(`arunika_notif_seen_at_${key}`);
-        const seenMs = seenAt ? new Date(seenAt).getTime() : 0;
-        const count = list.filter(
-          (n) => new Date(n.createdAt).getTime() > seenMs
-        ).length;
-        setUnreadCount(count);
-      } catch {
-        setUnreadCount(0);
-      }
-    },
-    []
-  );
-
-  // Ambil sekali saat shell dimuat (tanpa polling berkala)
-  const loadNotifications = useCallback(async () => {
-    setLoadingNotif(true);
-    setNotifError(null);
+  // Ambil sekali saat shell dimuat bila tidak memakai state bersama dari AppShell
+  const loadLocalNotifications = useCallback(async () => {
+    setLocalLoadingNotif(true);
+    setLocalNotifError(null);
     try {
-      const res = await fetch("/api/notifications");
+      const res = await fetch("/api/notifications", { cache: "no-store" });
       if (!res.ok) {
-        setNotifError("Gagal memuat notifikasi.");
+        setLocalNotifError("Gagal memuat notifikasi.");
         return;
       }
       const data = await res.json();
       const list: NotificationItem[] = data.notifications || [];
-      const key = String(data.viewerKey || userScope || "anon");
-      setViewerKey(key);
-      setItems(list);
-      setLoaded(true);
-      computeUnread(list, key);
+      setLocalItems(list);
+      setLocalLoaded(true);
+      if (typeof data.unreadCount === "number") {
+        setLocalUnreadCount(data.unreadCount);
+      } else {
+        setLocalUnreadCount(list.filter((n) => n.isUnread).length);
+      }
     } catch {
-      setNotifError("Koneksi bermasalah saat memuat notifikasi.");
+      setLocalNotifError("Koneksi bermasalah saat memuat notifikasi.");
     } finally {
-      setLoadingNotif(false);
+      setLocalLoadingNotif(false);
     }
-  }, [computeUnread, userScope]);
+  }, []);
 
   useEffect(() => {
-    void loadNotifications();
-  }, [loadNotifications]);
+    if (shared) return;
+    void loadLocalNotifications();
+  }, [shared, loadLocalNotifications, userScope]);
+
+  const items = shared ? shared.items : localItems;
+  const loaded = shared ? shared.loaded : localLoaded;
+  const loadingNotif = shared ? shared.loadingNotif : localLoadingNotif;
+  const notifError = shared ? shared.notifError : localNotifError;
+  const unreadCount = shared ? shared.unreadCount : localUnreadCount;
+  const loadNotifications = shared ? shared.reload : loadLocalNotifications;
 
   // Close desktop dropdown on outside click or Escape
   useEffect(() => {
@@ -233,16 +237,21 @@ export function TopbarNotificationBell({
   }, [desktopOpen]);
 
   function markAllSeen() {
-    setUnreadCount(0);
-    try {
-      const latestMs = items.reduce((max, n) => {
-        const ts = new Date(n.createdAt).getTime();
-        return Number.isFinite(ts) && ts > max ? ts : max;
-      }, Date.now());
-      localStorage.setItem(storageKey, new Date(latestMs).toISOString());
-    } catch {
-      // ignore
+    if (shared) {
+      shared.markAllSeen();
+      return;
     }
+    setLocalUnreadCount(0);
+    setLocalItems((prev) => prev.map((n) => ({ ...n, isUnread: false })));
+    const latestMs = items.reduce((max, n) => {
+      const ts = new Date(n.createdAt).getTime();
+      return Number.isFinite(ts) && ts > max ? ts : max;
+    }, Date.now());
+    void fetch("/api/notifications/read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ seenAt: new Date(latestMs).toISOString() }),
+    }).catch(() => null);
   }
 
   function handleBellClick() {
@@ -292,17 +301,24 @@ export function TopbarNotificationBell({
               <span className="text-xs font-semibold text-zinc-900">
                 {n.title}
               </span>
-              <span
-                className={`w-2 h-2 rounded-full shrink-0 ${
-                  n.tone === "success"
-                    ? "bg-emerald-500"
-                    : n.tone === "error"
-                    ? "bg-[#DC2626]"
-                    : n.tone === "warning"
-                    ? "bg-amber-500"
-                    : "bg-zinc-400"
-                }`}
-              />
+              <span className="inline-flex items-center gap-1 shrink-0">
+                {n.isUnread && (
+                  <span className="text-[10px] font-bold text-[#DC2626]">
+                    Baru
+                  </span>
+                )}
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    n.tone === "success"
+                      ? "bg-emerald-500"
+                      : n.tone === "error"
+                      ? "bg-[#DC2626]"
+                      : n.tone === "warning"
+                      ? "bg-amber-500"
+                      : "bg-zinc-400"
+                  }`}
+                />
+              </span>
             </div>
             <div className="text-[11px] text-zinc-600">{n.description}</div>
           </Link>

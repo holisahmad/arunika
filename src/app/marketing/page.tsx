@@ -509,14 +509,20 @@ export default function MarketingPage() {
                   </div>
                   <ul className="space-y-1 list-disc pl-4">
                     <li>
-                      Deposit aktivasi: Rp500.000 + Rp50.000 + kode unik 3 digit
-                      (contoh Rp550.666).
+                      Deposit aktivasi: Rp500.000 + Rp50.000 + biaya layanan/bank
+                      (bawaan Rp5.000 sesuai pengaturan aktif) + kode unik 3
+                      digit (contoh Rp555.666) via kanal manual/QRIS/VA yang
+                      aktif.
                     </li>
                     <li>
                       Bonus referral langsung: Rp100.000 per referral Tahap 1
                       terverifikasi.
                     </li>
-                    <li>Biaya admin penarikan (WD): 10% ditampilkan di muka.</li>
+                    <li>
+                      Biaya penarikan (WD): biaya admin 10% + biaya bank transfer
+                      (bawaan Rp5.000 sesuai pengaturan aktif), dengan verifikasi
+                      dua tahap untuk WD minimal Rp2.000.000.
+                    </li>
                   </ul>
                 </div>
 

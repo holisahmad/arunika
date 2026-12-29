@@ -50,6 +50,8 @@ export async function GET() {
         googleId: true,
         termsVersion: true,
         termsAcceptedAt: true,
+        notifLiveToastOptOut: true,
+        notifStarterOptOut: true,
         createdAt: true,
         referredBy: {
           select: { username: true, fullName: true },

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/auth";
 import { getUserEbookAccessContext } from "@/lib/ebook-starter";
 import { isWithinRecentDays } from "@/lib/dashboard-helpers";
+import { isBankCooldownActive } from "@/lib/admin-assistance";
 
 export interface NotificationItem {
   id: string;
@@ -13,9 +14,13 @@ export interface NotificationItem {
   tone: "info" | "success" | "warning" | "error";
   createdAt: string;
   alwaysKeep?: boolean;
+  isUnread?: boolean;
 }
 
-async function buildMemberNotifications(userId: string): Promise<NotificationItem[]> {
+async function buildMemberNotifications(
+  userId: string,
+  opts?: { starterOptOut?: boolean }
+): Promise<NotificationItem[]> {
   const items: NotificationItem[] = [];
   const [
     latestCycle,
@@ -25,6 +30,7 @@ async function buildMemberNotifications(userId: string): Promise<NotificationIte
     bankAccount,
     tickets,
     ebookCtx,
+    freezeSettings,
   ] = await Promise.all([
     prisma.matrixCycle.findFirst({
       where: { userId },
@@ -73,12 +79,19 @@ async function buildMemberNotifications(userId: string): Promise<NotificationIte
         netAmount: true,
         status: true,
         rejectReason: true,
+        firstCheckedById: true,
+        firstCheckedAt: true,
         updatedAt: true,
       },
     }),
     prisma.bankAccount.findUnique({
       where: { userId },
-      select: { bankName: true, isLocked: true, lockedAt: true },
+      select: {
+        bankName: true,
+        isLocked: true,
+        lockedAt: true,
+        wdCooldownUntil: true,
+      },
     }),
     prisma.supportTicket.findMany({
       where: { userId },
@@ -98,6 +111,13 @@ async function buildMemberNotifications(userId: string): Promise<NotificationIte
       },
     }),
     getUserEbookAccessContext(userId),
+    prisma.systemSetting.findMany({
+      where: {
+        key: { in: ["FREEZE_WD", "FREEZE_ALL", "MAINTENANCE_MODE"] },
+        value: "true",
+      },
+      select: { key: true, updatedAt: true },
+    }),
   ]);
 
   if (latestCycle && latestCycle.status !== "REGISTERED_UNPAID") {
@@ -167,13 +187,17 @@ async function buildMemberNotifications(userId: string): Promise<NotificationIte
   }
 
   for (const w of withdrawals) {
+    const isSecondWait =
+      w.status === "PENDING" && Boolean(w.firstCheckedById);
     items.push({
-      id: `wd-${w.id}-${w.status}`,
+      id: `wd-${w.id}-${w.status}-${isSecondWait ? "2nd" : "1st"}`,
       title:
         w.status === "APPROVED"
           ? "WD disetujui & dibayar"
           : w.status === "REJECTED"
           ? "Pengajuan WD ditolak"
+          : isSecondWait
+          ? "WD lolos pemeriksa ke-1 (menunggu persetujuan kedua)"
           : "Pengajuan WD menunggu proses",
       description:
         w.status === "REJECTED" && w.rejectReason
@@ -186,7 +210,10 @@ async function buildMemberNotifications(userId: string): Promise<NotificationIte
           : w.status === "REJECTED"
           ? "error"
           : "info",
-      createdAt: w.updatedAt.toISOString(),
+      createdAt: (isSecondWait && w.firstCheckedAt
+        ? w.firstCheckedAt
+        : w.updatedAt
+      ).toISOString(),
       alwaysKeep: w.status === "PENDING",
     });
   }
@@ -200,6 +227,46 @@ async function buildMemberNotifications(userId: string): Promise<NotificationIte
       tone: "success",
       createdAt: bankAccount.lockedAt.toISOString(),
     });
+  } else if (isBankCooldownActive(bankAccount?.wdCooldownUntil)) {
+    items.push({
+      id: `bank-cooldown-${bankAccount?.wdCooldownUntil?.toISOString()}`,
+      title: "Rekening baru dibuka kunci (masa tunggu 24 jam)",
+      description:
+        "Penarikan dana ditahan sementara selama 24 jam demi keamanan akun.",
+      href: "/dashboard?tab=profile",
+      tone: "warning",
+      createdAt: new Date(
+        (bankAccount?.wdCooldownUntil?.getTime() ?? Date.now()) -
+          24 * 3_600_000
+      ).toISOString(),
+      alwaysKeep: true,
+    });
+  }
+
+  for (const fsSetting of freezeSettings) {
+    if (fsSetting.key === "MAINTENANCE_MODE" || fsSetting.key === "FREEZE_ALL") {
+      items.push({
+        id: `sys-${fsSetting.key}`,
+        title: "Pemeliharaan / pembekuan sementara sistem aktif",
+        description:
+          "Saldo dan posisi FIFO Anda aman. Sebagian transaksi ditunda sementara.",
+        href: "/dashboard",
+        tone: "warning",
+        createdAt: fsSetting.updatedAt.toISOString(),
+        alwaysKeep: true,
+      });
+    } else if (fsSetting.key === "FREEZE_WD") {
+      items.push({
+        id: "sys-FREEZE_WD",
+        title: "Penarikan dana (WD) sedang dibekukan sementara",
+        description:
+          "Pengajuan WD baru ditahan sementara oleh admin hingga dibuka kembali.",
+        href: "/dashboard?tab=wallet",
+        tone: "warning",
+        createdAt: fsSetting.updatedAt.toISOString(),
+        alwaysKeep: true,
+      });
+    }
   }
 
   for (const t of tickets) {
@@ -224,6 +291,7 @@ async function buildMemberNotifications(userId: string): Promise<NotificationIte
   // Timestamp deterministik berbasis starterExpiresAt (tidak pakai new Date() tiap fetch)
   const expiresMs = new Date(ebookCtx.starterExpiresAt).getTime();
   if (
+    !opts?.starterOptOut &&
     !ebookCtx.isActiveMember &&
     ebookCtx.isStarterActive &&
     ebookCtx.starterRemainingDays <= 7
@@ -256,6 +324,29 @@ export async function GET() {
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
+  }
+
+  const viewer = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: {
+      lastNotifSeenAt: true,
+      notifStarterOptOut: true,
+    },
+  });
+  const seenMs = viewer?.lastNotifSeenAt?.getTime() ?? 0;
+
+  function finalizeNotifications(rawItems: NotificationItem[]) {
+    const withUnread = rawItems.map((n) => ({
+      ...n,
+      isUnread: new Date(n.createdAt).getTime() > seenMs,
+    }));
+    const unreadCount = withUnread.filter((n) => n.isUnread).length;
+    return NextResponse.json({
+      viewerKey: session!.userId,
+      lastNotifSeenAt: viewer?.lastNotifSeenAt?.toISOString() ?? null,
+      unreadCount,
+      notifications: withUnread,
+    });
   }
 
   const items: NotificationItem[] = [];
@@ -336,10 +427,7 @@ export async function GET() {
       });
     }
 
-    return NextResponse.json({
-      viewerKey: session.userId,
-      notifications: items.slice(0, 10),
-    });
+    return finalizeNotifications(items.slice(0, 10));
   }
 
   if (session.role === UserRole.COMPANY_MAIN) {
@@ -373,10 +461,7 @@ export async function GET() {
         createdAt: new Date(latestTs).toISOString(),
       });
     }
-    return NextResponse.json({
-      viewerKey: session.userId,
-      notifications: items,
-    });
+    return finalizeNotifications(items);
   }
 
   if (session.role === UserRole.CONSULTANT) {
@@ -412,14 +497,13 @@ export async function GET() {
         (a, b) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       );
-    return NextResponse.json({
-      viewerKey: session.userId,
-      notifications: recent.slice(0, 10),
-    });
+    return finalizeNotifications(recent.slice(0, 10));
   }
 
   // MEMBER: strictly own triggers only, recent 30 days (unless pending)
-  const memberItems = await buildMemberNotifications(session.userId);
+  const memberItems = await buildMemberNotifications(session.userId, {
+    starterOptOut: Boolean(viewer?.notifStarterOptOut),
+  });
   const filtered = memberItems
     .filter((n) => n.alwaysKeep || isWithinRecentDays(n.createdAt, 30))
     .sort(
@@ -427,8 +511,5 @@ export async function GET() {
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
 
-  return NextResponse.json({
-    viewerKey: session.userId,
-    notifications: filtered.slice(0, 10),
-  });
+  return finalizeNotifications(filtered.slice(0, 10));
 }

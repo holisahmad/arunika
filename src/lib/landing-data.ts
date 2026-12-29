@@ -101,9 +101,10 @@ export async function getLandingPublicData(): Promise<LandingPublicData> {
 const SAFE_HOST_RE = /^[a-z0-9.-]+(:\d{1,5})?$/i;
 
 export function getPublicBaseUrl(reqHeaders?: Headers | null): string | null {
+  // Prioritaskan APP_URL runtime server-side di atas NEXT_PUBLIC_APP_URL (yang di-inline saat build)
   const raw =
-    process.env.NEXT_PUBLIC_APP_URL ||
     process.env.APP_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
     process.env.VERCEL_PROJECT_PRODUCTION_URL ||
     "";
   const trimmed = raw.trim();
@@ -113,7 +114,11 @@ export function getPublicBaseUrl(reqHeaders?: Headers | null): string | null {
         ? trimmed.replace(/\/+$/, "")
         : `https://${trimmed.replace(/\/+$/, "")}`;
       const u = new URL(normalized);
-      if (u.protocol === "http:" || u.protocol === "https:") {
+      if (
+        (u.protocol === "http:" || u.protocol === "https:") &&
+        !u.username &&
+        !u.password
+      ) {
         return u.origin;
       }
     } catch {

@@ -633,6 +633,12 @@ export default function CorporatePortalPage() {
               role === "DEVELOPER") && (
               <>
                 <Link
+                  href="/corporate/tasks"
+                  className="inline-flex items-center min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl bg-zinc-100 border border-[#E5E7EB] text-zinc-900 text-xs font-semibold hover:bg-zinc-200 transition"
+                >
+                  Tugas Terpadu
+                </Link>
+                <Link
                   href="/corporate/finance"
                   className="inline-flex items-center min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl bg-zinc-900 text-white text-xs font-semibold hover:bg-zinc-800 transition"
                 >
@@ -670,7 +676,7 @@ export default function CorporatePortalPage() {
                 <a
                   key={nav.href}
                   href={nav.href}
-                  className="inline-flex items-center min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-full bg-white border border-[#E5E7EB] hover:border-[#DC2626] text-xs font-semibold text-zinc-700 hover:text-[#991B1B] transition"
+                  className="inline-flex items-center min-h-[44px] px-3.5 py-1.5 rounded-full bg-white border border-[#E5E7EB] hover:border-[#DC2626] text-xs font-semibold text-zinc-700 hover:text-[#991B1B] transition"
                 >
                   {nav.label}
                 </a>
@@ -693,7 +699,7 @@ export default function CorporatePortalPage() {
               {(role === "ADMIN_MEMBER" || role === "DEVELOPER") && (
                 <a
                   href="#corp-kontrol"
-                  className="inline-flex items-center min-h-[36px] px-3 py-1.5 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-semibold transition"
+                  className="inline-flex items-center min-h-[44px] px-3 py-1.5 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-semibold transition"
                 >
                   Kelola Kontrol Kritikal
                 </a>
@@ -881,7 +887,7 @@ export default function CorporatePortalPage() {
                           role="tab"
                           aria-selected={segmentView === tab.id}
                           onClick={() => setSegmentView(tab.id)}
-                          className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold transition ${
+                          className={`min-h-[44px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
                             segmentView === tab.id
                               ? "bg-[#DC2626] text-white"
                               : "text-zinc-300 hover:text-white hover:bg-zinc-800"

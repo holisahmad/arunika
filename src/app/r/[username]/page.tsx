@@ -43,7 +43,7 @@ export async function generateMetadata({
   const baseUrl = getPublicBaseUrl(await headers());
   const title = `Undangan ${user.fullName} (@${user.username}) — ${BRAND_CONFIG.name}`;
   const description = `Diajak oleh ${user.fullName} (@${user.username}) bergabung di ${BRAND_CONFIG.name}: antrean FIFO 5 mitra, 3 tahap transparan, dan perpustakaan eBook komunitas.`;
-  const ogImage = buildAbsoluteUrl(baseUrl, "/images/hero-parallax.webp");
+  const ogImage = buildAbsoluteUrl(baseUrl, "/images/og-arunika.png");
 
   return {
     ...(baseUrl ? { metadataBase: new URL(baseUrl) } : {}),

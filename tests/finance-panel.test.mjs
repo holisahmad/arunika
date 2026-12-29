@@ -133,4 +133,23 @@ test("API /api/corporate/finance enforces role access and guards developer metri
   assert.match(src, /UserRole\.ADMIN_MEMBER/);
   assert.match(src, /UserRole\.DEVELOPER/);
   assert.match(src, /isDeveloper\s*\?/);
+  assert.match(src, /take:\s*300/);
+  assert.match(src, /pendingQueueMeta/);
+});
+
+test("Scale & reader invariants: async ebook page read and directory @prefix search", () => {
+  const readerSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/api/ebooks/[id]/pages/[page]/route.ts"),
+    "utf8"
+  );
+  assert.match(readerSrc, /fs\.promises\.readFile/);
+  assert.equal(readerSrc.includes("readFileSync"), false);
+  assert.match(readerSrc, /if-none-match/);
+
+  const membersSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/api/admin/members/route.ts"),
+    "utf8"
+  );
+  assert.match(membersSrc, /startsWith\("@"\)/);
+  assert.match(membersSrc, /slice\(0,\s*64\)/);
 });

@@ -90,13 +90,13 @@ export async function GET(
     );
   }
 
-  const stat = fs.statSync(pagePath);
+  const stat = await fs.promises.stat(pagePath);
   const etag = `"ebook-${id}-p${pageNum}-${Math.floor(stat.mtimeMs)}"`;
   if (request.headers.get("if-none-match") === etag) {
     return new NextResponse(null, { status: 304 });
   }
 
-  const bytes = fs.readFileSync(pagePath);
+  const bytes = await fs.promises.readFile(pagePath);
   return new NextResponse(bytes, {
     status: 200,
     headers: {

@@ -55,6 +55,9 @@ CREATE TABLE "User" (
     "sessionVersion" INTEGER NOT NULL DEFAULT 1,
     "termsVersion" TEXT,
     "termsAcceptedAt" TIMESTAMP(3),
+    "lastNotifSeenAt" TIMESTAMP(3),
+    "notifLiveToastOptOut" BOOLEAN NOT NULL DEFAULT false,
+    "notifStarterOptOut" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -488,6 +491,12 @@ CREATE UNIQUE INDEX "PromoBatch_idempotencyKey_key" ON "PromoBatch"("idempotency
 CREATE INDEX "PromoBatch_status_createdAt_idx" ON "PromoBatch"("status", "createdAt");
 
 -- CreateIndex
+CREATE INDEX "PromoBatch_workerStatus_createdAt_idx" ON "PromoBatch"("workerStatus", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "PromoBatch_parentBatchId_subBatchIndex_idx" ON "PromoBatch"("parentBatchId", "subBatchIndex");
+
+-- CreateIndex
 CREATE INDEX "PromoBatch_creatorId_idx" ON "PromoBatch"("creatorId");
 
 -- CreateIndex
@@ -603,6 +612,9 @@ ALTER TABLE "Withdrawal" ADD CONSTRAINT "Withdrawal_reviewedById_fkey" FOREIGN K
 
 -- AddForeignKey
 ALTER TABLE "PromoBatch" ADD CONSTRAINT "PromoBatch_creatorId_fkey" FOREIGN KEY ("creatorId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PromoBatch" ADD CONSTRAINT "PromoBatch_parentBatchId_fkey" FOREIGN KEY ("parentBatchId") REFERENCES "PromoBatch"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "PromoBatch" ADD CONSTRAINT "PromoBatch_firstCheckedById_fkey" FOREIGN KEY ("firstCheckedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;

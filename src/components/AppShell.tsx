@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -26,6 +26,8 @@ import { LiveActivityToast } from "./LiveActivityToast";
 import {
   TopbarNotificationBell,
   TopbarSearchButton,
+  type NotificationItem,
+  type SharedNotificationState,
 } from "./TopbarSearchAndNotif";
 
 export type AppSection =
@@ -91,6 +93,97 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(false);
   const [todayLabel, setTodayLabel] = useState("");
   const [shellError, setShellError] = useState<string | null>(null);
+  const [notifItems, setNotifItems] = useState<NotificationItem[]>([]);
+  const [notifLoaded, setNotifLoaded] = useState(false);
+  const [notifLoading, setNotifLoading] = useState(true);
+  const [notifError, setNotifError] = useState<string | null>(null);
+  const [notifUnreadCount, setNotifUnreadCount] = useState(0);
+
+  const notifScopeKey = `${username ?? ""}::${impersonatorId ?? ""}`;
+  const lastNotifScopeRef = useRef<{ user: string; imp: string } | null>(null);
+
+  const loadNotifications = useCallback(async () => {
+    setNotifLoading(true);
+    setNotifError(null);
+    try {
+      const res = await fetch("/api/notifications", { cache: "no-store" });
+      if (!res.ok) {
+        setNotifError("Gagal memuat notifikasi.");
+        return;
+      }
+      const data = await res.json();
+      const list: NotificationItem[] = data.notifications || [];
+      setNotifItems(list);
+      setNotifLoaded(true);
+      if (typeof data.unreadCount === "number") {
+        setNotifUnreadCount(data.unreadCount);
+      } else {
+        setNotifUnreadCount(list.filter((n) => n.isUnread).length);
+      }
+    } catch {
+      setNotifError("Koneksi bermasalah saat memuat notifikasi.");
+    } finally {
+      setNotifLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const nextUser = username ?? "";
+    const nextImp = impersonatorId ?? "";
+    const prev = lastNotifScopeRef.current;
+
+    if (!prev) {
+      lastNotifScopeRef.current = { user: nextUser, imp: nextImp };
+      void loadNotifications();
+      return;
+    }
+
+    const impChanged = prev.imp !== nextImp;
+    const userSwitched = prev.user !== "" && nextUser !== "" && prev.user !== nextUser;
+    lastNotifScopeRef.current = { user: nextUser || prev.user, imp: nextImp };
+
+    if (impChanged || userSwitched) {
+      setNotifItems([]);
+      setNotifLoaded(false);
+      setNotifUnreadCount(0);
+      void loadNotifications();
+    }
+  }, [username, impersonatorId, loadNotifications]);
+
+  const markAllNotifSeen = useCallback(() => {
+    setNotifUnreadCount(0);
+    setNotifItems((prev) => prev.map((n) => ({ ...n, isUnread: false })));
+    const latestMs = notifItems.reduce((max, n) => {
+      const ts = new Date(n.createdAt).getTime();
+      return Number.isFinite(ts) && ts > max ? ts : max;
+    }, Date.now());
+    void fetch("/api/notifications/read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ seenAt: new Date(latestMs).toISOString() }),
+    }).catch(() => null);
+  }, [notifItems]);
+
+  const sharedNotifState: SharedNotificationState = useMemo(
+    () => ({
+      items: notifItems,
+      loaded: notifLoaded,
+      loadingNotif: notifLoading,
+      notifError,
+      unreadCount: notifUnreadCount,
+      reload: loadNotifications,
+      markAllSeen: markAllNotifSeen,
+    }),
+    [
+      notifItems,
+      notifLoaded,
+      notifLoading,
+      notifError,
+      notifUnreadCount,
+      loadNotifications,
+      markAllNotifSeen,
+    ]
+  );
 
   React.useEffect(() => {
     setTodayLabel(formatTodayId());
@@ -387,7 +480,7 @@ export function AppShell({
             </Link>
           )}
           <TopbarSearchButton role={role} compact />
-          <TopbarNotificationBell userScope={username} />
+          <TopbarNotificationBell userScope={notifScopeKey} shared={sharedNotifState} />
           <Link
             href="/dashboard?tab=profile"
             className="min-w-[44px] min-h-[44px] rounded-full bg-red-50 text-[#991B1B] border border-red-100 flex items-center justify-center text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]/50"
@@ -425,7 +518,7 @@ export function AppShell({
               </button>
             )}
             <TopbarSearchButton role={role} />
-            <TopbarNotificationBell userScope={username} />
+            <TopbarNotificationBell userScope={notifScopeKey} shared={sharedNotifState} />
             <span className="text-xs text-zinc-500 tabular-nums">
               {todayLabel}
             </span>

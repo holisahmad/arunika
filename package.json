@@ -19,6 +19,8 @@
     "db:seed": "node --env-file=.env scripts/seed.mjs",
     "db:start": "D:\\apps\\PostgreSQL\\17\\bin\\pg_ctl.exe -D .postgres_data -o \"-p 5436 -h 127.0.0.1\" -l .postgres_data/postgres.log start",
     "db:stop": "D:\\apps\\PostgreSQL\\17\\bin\\pg_ctl.exe -D .postgres_data stop",
+    "backup:dry-run": "node scripts/backup-arunika.mjs --dry-run",
+    "backup:run": "node --env-file=.env scripts/backup-arunika.mjs",
     "test": "npx tsx --test tests/*.test.mjs"
   },
   "dependencies": {

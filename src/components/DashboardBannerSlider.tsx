@@ -35,9 +35,9 @@ export function DashboardBannerSlider({
     () => [
       {
         id: "slide-estimasi",
-        badge: "ESTIMASI PERTUMBUHAN",
-        title: `Estimasi 7–14 Hari & Potensi Siklus ${BRAND_CONFIG.name}`,
-        desc: "Estimasi 7–14 hari dan potensi Tahap 1 s.d. 3 hingga Rp16 juta+ per siklus adalah estimasi pertumbuhan yang bergantung pada pertumbuhan member, bukan janji tanggal pasti.",
+        badge: "SIMULASI BERSYARAT",
+        title: `Simulasi Siklus & Potensi ${BRAND_CONFIG.name}`,
+        desc: "Potensi Tahap 1 s.d. 3 hingga Rp16 juta+ per siklus adalah simulasi bersyarat bila 5 mitra dan syarat referral terpenuhi—bergantung pada pertumbuhan member, bukan janji tanggal atau hasil pasti.",
         ctaLabel: "Pelajari Skema",
         ctaHref: "/help?q=siklus",
       },

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Lock, LogOut, ShieldAlert } from "lucide-react";
+import { Eye, EyeOff, Lock, LogOut, ShieldAlert, ShieldCheck } from "lucide-react";
 import { Card, DarkCard } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -112,10 +112,27 @@ export function ProfileTab({
   const [pwOk, setPwOk] = useState("");
   const [pwLoading, setPwLoading] = useState(false);
 
-  // Logout
+  // Logout & Privacy
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [logoutLoading, setLogoutLoading] = useState(false);
   const [logoutErr, setLogoutErr] = useState("");
+  const [exportingData, setExportingData] = useState(false);
+  const [anonOpen, setAnonOpen] = useState(false);
+  const [anonConfirmWord, setAnonConfirmWord] = useState("");
+  const [anonPassword, setAnonPassword] = useState("");
+  const [anonReason, setAnonReason] = useState("");
+  const [anonSubmitting, setAnonSubmitting] = useState(false);
+  const [liveToastOptOut, setLiveToastOptOut] = useState(
+    Boolean(data.user.notifLiveToastOptOut)
+  );
+  const [starterOptOut, setStarterOptOut] = useState(
+    Boolean(data.user.notifStarterOptOut)
+  );
+  const [savingNotifPref, setSavingNotifPref] = useState(false);
+  const [privacyMsg, setPrivacyMsg] = useState<{
+    text: string;
+    tone: "ok" | "err";
+  } | null>(null);
 
   const isLocked = Boolean(data.bankAccount?.isLocked);
   const cycleStatus = data.activeCycle?.status || "REGISTERED_UNPAID";
@@ -264,6 +281,119 @@ export function ProfileTab({
   const selectedBankMeta = SUPPORTED_BANK_OPTIONS.find(
     (b) => b.value === bankForm.bankName
   );
+
+  async function handleExportData() {
+    setExportingData(true);
+    setPrivacyMsg(null);
+    try {
+      const res = await fetch("/api/profile/export");
+      if (!res.ok) {
+        const j = await res.json().catch(() => null);
+        setPrivacyMsg({
+          text: j?.error || "Gagal mengekspor salinan data pribadi.",
+          tone: "err",
+        });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `data-pribadi-${data.user.username}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setPrivacyMsg({
+        text: "Salinan data pribadi (JSON) berhasil diunduh.",
+        tone: "ok",
+      });
+    } catch {
+      setPrivacyMsg({
+        text: "Gagal terhubung ke server saat mengekspor data.",
+        tone: "err",
+      });
+    } finally {
+      setExportingData(false);
+    }
+  }
+
+  async function handleRequestAnonymize(e: React.FormEvent) {
+    e.preventDefault();
+    setAnonSubmitting(true);
+    setPrivacyMsg(null);
+    try {
+      const res = await fetch("/api/profile/anonymize-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          confirmWord: anonConfirmWord.trim(),
+          currentPassword: anonPassword || undefined,
+          reason: anonReason.trim() || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        setPrivacyMsg({
+          text: json?.error || "Permintaan anonimisasi akun gagal diajukan.",
+          tone: "err",
+        });
+        return;
+      }
+      setPrivacyMsg({
+        text:
+          json?.message ||
+          "Permintaan anonimisasi akun berhasil dikirim ke admin.",
+        tone: "ok",
+      });
+      setAnonOpen(false);
+      setAnonConfirmWord("");
+      setAnonPassword("");
+      setAnonReason("");
+    } catch {
+      setPrivacyMsg({ text: "Gagal terhubung ke server.", tone: "err" });
+    } finally {
+      setAnonSubmitting(false);
+    }
+  }
+
+  async function handleToggleNotifPref(
+    field: "notifLiveToastOptOut" | "notifStarterOptOut",
+    nextVal: boolean
+  ) {
+    if (isImpersonating || savingNotifPref) return;
+    setSavingNotifPref(true);
+    setPrivacyMsg(null);
+    if (field === "notifLiveToastOptOut") setLiveToastOptOut(nextVal);
+    else setStarterOptOut(nextVal);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ [field]: nextVal }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        if (field === "notifLiveToastOptOut") setLiveToastOptOut(!nextVal);
+        else setStarterOptOut(!nextVal);
+        setPrivacyMsg({
+          text: json?.error || "Gagal menyimpan preferensi notifikasi.",
+          tone: "err",
+        });
+        return;
+      }
+      setPrivacyMsg({
+        text: "Preferensi notifikasi berhasil diperbarui.",
+        tone: "ok",
+      });
+    } catch {
+      if (field === "notifLiveToastOptOut") setLiveToastOptOut(!nextVal);
+      else setStarterOptOut(!nextVal);
+      setPrivacyMsg({ text: "Gagal terhubung ke server.", tone: "err" });
+    } finally {
+      setSavingNotifPref(false);
+    }
+  }
 
   return (
     <div className="space-y-5 animate-bottom-up">
@@ -803,6 +933,128 @@ export function ProfileTab({
               </form>
             </Card>
           )}
+
+          {/* HAK PRIVASI & DATA PRIBADI */}
+          <Card padding="md" className="space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-zinc-900">
+              <ShieldCheck className="w-4 h-4 text-[#991B1B]" />
+              <span>Privasi &amp; Salinan Data Pribadi</span>
+            </div>
+            <p className="text-[11px] text-zinc-500 leading-relaxed">
+              Anda berhak mengunduh salinan data pribadi Anda (JSON) atau
+              mengajukan anonimisasi akun bila saldo sudah Rp0 dan tidak ada
+              transaksi menunggu.
+            </p>
+            {privacyMsg && (
+              <StatusBanner
+                tone={privacyMsg.tone === "ok" ? "success" : "error"}
+                description={privacyMsg.text}
+              />
+            )}
+            <Button
+              variant="secondary"
+              fullWidth
+              loading={exportingData}
+              disabled={isImpersonating || exportingData}
+              onClick={handleExportData}
+            >
+              Unduh Data Pribadi (JSON)
+            </Button>
+            <div className="pt-2 border-t border-zinc-200 space-y-2">
+              <div className="text-[11px] font-semibold text-zinc-700">
+                Preferensi Notifikasi
+              </div>
+              <label className="flex items-start gap-2.5 text-[11px] text-zinc-600 cursor-pointer min-h-[36px]">
+                <input
+                  type="checkbox"
+                  checked={liveToastOptOut}
+                  disabled={isImpersonating || savingNotifPref}
+                  onChange={(e) =>
+                    void handleToggleNotifPref(
+                      "notifLiveToastOptOut",
+                      e.target.checked
+                    )
+                  }
+                  className="mt-0.5 rounded border-zinc-300"
+                />
+                <span>Sembunyikan toast aktivitas komunitas di pojok layar</span>
+              </label>
+              <label className="flex items-start gap-2.5 text-[11px] text-zinc-600 cursor-pointer min-h-[36px]">
+                <input
+                  type="checkbox"
+                  checked={starterOptOut}
+                  disabled={isImpersonating || savingNotifPref}
+                  onChange={(e) =>
+                    void handleToggleNotifPref(
+                      "notifStarterOptOut",
+                      e.target.checked
+                    )
+                  }
+                  className="mt-0.5 rounded border-zinc-300"
+                />
+                <span>Nonaktifkan pengingat masa akses eBook Starter</span>
+              </label>
+            </div>
+            {data.user.role === "MEMBER" && (
+              <Button
+                variant="secondary"
+                fullWidth
+                disabled={isImpersonating}
+                onClick={() => setAnonOpen((v) => !v)}
+              >
+                {anonOpen ? "Tutup Form Anonimisasi" : "Ajukan Anonimisasi Akun"}
+              </Button>
+            )}
+            {anonOpen && data.user.role === "MEMBER" && (
+              <form
+                onSubmit={handleRequestAnonymize}
+                className="pt-2 border-t border-zinc-200 space-y-2.5"
+              >
+                <p className="text-[11px] text-zinc-600">
+                  Anonimisasi menghapus nama, email, WhatsApp, kota, dan rekening
+                  secara permanen tanpa mengubah jejak ledger atau antrean FIFO.
+                  Ketik <span className="font-mono font-bold">ANONIMKAN</span> untuk
+                  melanjutkan.
+                </p>
+                <input
+                  type="text"
+                  aria-label="Kata konfirmasi anonimisasi"
+                  placeholder="Ketik ANONIMKAN"
+                  required
+                  value={anonConfirmWord}
+                  onChange={(e) => setAnonConfirmWord(e.target.value)}
+                  className={inputBaseClass}
+                />
+                {hasPassword && (
+                  <input
+                    type="password"
+                    aria-label="Password saat ini untuk konfirmasi anonimisasi"
+                    placeholder="Password saat ini"
+                    required
+                    value={anonPassword}
+                    onChange={(e) => setAnonPassword(e.target.value)}
+                    className={inputBaseClass}
+                  />
+                )}
+                <input
+                  type="text"
+                  aria-label="Alasan pengajuan anonimisasi (opsional)"
+                  placeholder="Alasan (opsional)"
+                  value={anonReason}
+                  onChange={(e) => setAnonReason(e.target.value)}
+                  className={inputBaseClass}
+                />
+                <Button
+                  type="submit"
+                  variant="danger"
+                  fullWidth
+                  loading={anonSubmitting}
+                >
+                  Kirim Permintaan Anonimisasi
+                </Button>
+              </form>
+            )}
+          </Card>
 
           {/* KEAMANAN SESI MOBILE/DESKTOP */}
           <Card padding="md" className="space-y-2.5">

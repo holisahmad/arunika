@@ -235,7 +235,7 @@ export function LandingParallax({
                 Deposit awal
               </span>
               <span className="font-mono tabular-nums font-bold text-base text-[#991B1B]">
-                Rp550.666 (contoh kode unik 666)
+                Rp555.666 (termasuk biaya bank bawaan Rp5.000 + contoh kode unik 666)
               </span>
             </div>
 
@@ -251,7 +251,7 @@ export function LandingParallax({
                 {
                   stage: "Tahap 2",
                   amount: "Rp5.000.000",
-                  req: "5 member Tahap 2 + minimal 2 referral baru yang membayar Tahap 1 untuk naik.",
+                  req: "5 member Tahap 2 + minimal 2 referral langsung aktif pada siklus berjalan untuk naik.",
                   line1: "Rp2.500.000 siap WD",
                   line2: "Rp2.500.000 terkunci",
                 },

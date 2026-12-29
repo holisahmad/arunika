@@ -12,6 +12,11 @@ import {
   finalizeGatewayWithdrawalSuccess,
 } from "@/lib/wallet-service";
 import { recordAuditLog } from "@/lib/audit";
+import {
+  getOrCreateRequestId,
+  logStructured,
+  sendOpsAlert,
+} from "@/lib/logger";
 
 /**
  * Webhook Xendit (QRIS, Virtual Account, & Disbursement) + dukungan mock lokal.
@@ -19,21 +24,43 @@ import { recordAuditLog } from "@/lib/audit";
  * nominal persis, mata uang IDR, dan eksekusi idempoten.
  */
 export async function POST(request: Request) {
+  const requestId = getOrCreateRequestId(request);
   const ip = getClientIp(request.headers);
   const rl = checkRateLimit(`webhook-xendit:${ip}`, 120, 60_000);
   if (!rl.allowed) {
+    logStructured({
+      level: "warn",
+      event: "WEBHOOK_XENDIT_RATE_LIMITED",
+      requestId,
+      route: "/api/webhooks/xendit",
+      msg: "Rate limit webhook terlampaui.",
+    });
     return NextResponse.json(
       { error: "Terlalu banyak permintaan webhook." },
-      { status: 429 }
+      { status: 429, headers: { "x-request-id": requestId } }
     );
   }
 
   const receivedToken = request.headers.get("x-callback-token");
   const expectedToken = getExpectedWebhookToken();
   if (!verifyWebhookTokenConstantTime(receivedToken, expectedToken)) {
+    logStructured({
+      level: "warn",
+      event: "WEBHOOK_XENDIT_UNAUTHORIZED",
+      requestId,
+      route: "/api/webhooks/xendit",
+      msg: "Webhook Xendit ditolak karena token tidak valid atau belum dikonfigurasi.",
+      meta: { hasHeaderToken: Boolean(receivedToken) },
+    });
+    sendOpsAlert({
+      event: "WEBHOOK_XENDIT_UNAUTHORIZED",
+      requestId,
+      route: "/api/webhooks/xendit",
+      msg: "Percobaan webhook Xendit dengan token tidak valid (401).",
+    });
     return NextResponse.json(
       { error: "Token webhook tidak valid." },
-      { status: 401 }
+      { status: 401, headers: { "x-request-id": requestId } }
     );
   }
 
@@ -41,9 +68,16 @@ export async function POST(request: Request) {
   try {
     payload = (await request.json()) as Record<string, unknown>;
   } catch {
+    logStructured({
+      level: "warn",
+      event: "WEBHOOK_XENDIT_BAD_JSON",
+      requestId,
+      route: "/api/webhooks/xendit",
+      msg: "Payload JSON webhook Xendit tidak valid.",
+    });
     return NextResponse.json(
       { error: "Payload webhook tidak valid." },
-      { status: 400 }
+      { status: 400, headers: { "x-request-id": requestId } }
     );
   }
 

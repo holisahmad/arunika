@@ -85,3 +85,44 @@ test("register route & corporate overview enforce preview attribution validation
   assert.match(ovSrc, /funnelSummary/);
   assert.match(ovSrc, /previewApprovedDeposits/);
 });
+
+test("getPublicBaseUrl prioritizes runtime APP_URL over NEXT_PUBLIC_APP_URL and rejects credential URLs", () => {
+  const prevApp = process.env.NEXT_PUBLIC_APP_URL;
+  const prevUrl = process.env.APP_URL;
+  try {
+    process.env.NEXT_PUBLIC_APP_URL = "http://localhost:3000";
+    process.env.APP_URL = "https://arunika.example.id/";
+    assert.equal(getPublicBaseUrl(), "https://arunika.example.id");
+
+    process.env.APP_URL = "https://user:pass@arunika.example.id";
+    // Rejects credential URL and falls back to NEXT_PUBLIC_APP_URL or header
+    assert.equal(getPublicBaseUrl(), null);
+  } finally {
+    if (prevApp === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
+    else process.env.NEXT_PUBLIC_APP_URL = prevApp;
+    if (prevUrl === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = prevUrl;
+  }
+});
+
+test("SEO invariants: dynamic robots/sitemap, OG PNG 1200x630, and private noindex layouts exist", () => {
+  assert.equal(fs.existsSync(path.join(process.cwd(), "public/images/og-arunika.png")), true);
+
+  for (const rel of ["src/app/robots.ts", "src/app/sitemap.ts"]) {
+    const src = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+    assert.match(src, /dynamic\s*=\s*["']force-dynamic["']/);
+  }
+
+  for (const rel of [
+    "src/app/dashboard/layout.tsx",
+    "src/app/corporate/layout.tsx",
+    "src/app/ebooks/layout.tsx",
+    "src/app/marketing/layout.tsx",
+    "src/app/buat-password-baru/layout.tsx",
+    "src/app/login/layout.tsx",
+  ]) {
+    const src = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+    assert.match(src, /index:\s*false/);
+    assert.match(src, /follow:\s*false/);
+  }
+});

@@ -10,10 +10,12 @@ import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { invalidateCache } from "@/lib/cache";
 
 const profilePatchSchema = z.object({
-  city: z.string().trim().min(2, "Kota domisili minimal 2 karakter").max(60),
-  waNumber: z.string().trim().min(9, "Nomor WhatsApp minimal 9 digit").max(22),
+  city: z.string().trim().min(2, "Kota domisili minimal 2 karakter").max(60).optional(),
+  waNumber: z.string().trim().min(9, "Nomor WhatsApp minimal 9 digit").max(22).optional(),
   currentPassword: z.string().optional(),
   confirmWaChange: z.boolean().optional(),
+  notifLiveToastOptOut: z.boolean().optional(),
+  notifStarterOptOut: z.boolean().optional(),
 });
 
 export async function PATCH(request: Request) {
@@ -51,7 +53,40 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const cleanCity = normalizeCityName(parsed.data.city);
+    // Mode khusus pembaruan preferensi notifikasi tanpa mengubah kota/WA
+    if (parsed.data.city === undefined && parsed.data.waNumber === undefined) {
+      if (
+        parsed.data.notifLiveToastOptOut === undefined &&
+        parsed.data.notifStarterOptOut === undefined
+      ) {
+        return NextResponse.json(
+          { error: "Tidak ada data profil atau preferensi yang dikirim." },
+          { status: 400 }
+        );
+      }
+      const updatedPref = await prisma.user.update({
+        where: { id: session.userId },
+        data: {
+          ...(parsed.data.notifLiveToastOptOut !== undefined
+            ? { notifLiveToastOptOut: parsed.data.notifLiveToastOptOut }
+            : {}),
+          ...(parsed.data.notifStarterOptOut !== undefined
+            ? { notifStarterOptOut: parsed.data.notifStarterOptOut }
+            : {}),
+        },
+        select: {
+          notifLiveToastOptOut: true,
+          notifStarterOptOut: true,
+        },
+      });
+      return NextResponse.json({
+        ok: true,
+        ...updatedPref,
+        message: "Preferensi notifikasi berhasil disimpan.",
+      });
+    }
+
+    const cleanCity = normalizeCityName(parsed.data.city ?? "");
     if (cleanCity.length < 2 || cleanCity.length > 60) {
       return NextResponse.json(
         { error: "Kota domisili wajib 2–60 karakter." },
@@ -59,7 +94,7 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const waCheck = normalizeWhatsappId(parsed.data.waNumber);
+    const waCheck = normalizeWhatsappId(parsed.data.waNumber ?? "");
     if (!waCheck.valid) {
       return NextResponse.json(
         { error: waCheck.error || "Nomor WhatsApp tidak valid." },

@@ -70,13 +70,14 @@ export const PRESENTATION_SLIDES: PresentationSlide[] = [
     summary:
       "Seluruh komponen biaya dan syarat penarikan disampaikan di awal tanpa biaya tersembunyi.",
     points: [
-      "Deposit aktivasi siklus: Rp500.000 (pendaftaran) + Rp50.000 (aktivasi) + kode unik 3 digit (contoh total Rp550.666).",
+      "Deposit aktivasi siklus: Rp500.000 (pendaftaran) + Rp50.000 (aktivasi) + biaya layanan/bank (bawaan Rp5.000, sesuai pengaturan aktif) + kode unik 3 digit (contoh total Rp555.666).",
+      "Metode pembayaran mendukung kanal otomatis (QRIS / Virtual Account) maupun transfer manual yang diverifikasi Admin sesuai pengaturan aktif.",
       "Bonus referral langsung: Rp100.000 setiap kali member yang Anda ajak menyelesaikan deposit Tahap 1 terverifikasi.",
-      "Syarat referral naik tahap/WD siklus: Tahap 1 min. 1 referral, Tahap 2 min. 2 referral, Tahap 3 min. 5 referral sebelum reset siklus.",
-      "Penarikan dana (WD): biaya admin 10% dipotong otomatis dan ditampilkan transparan sebelum pengajuan.",
+      "Syarat referral naik tahap/WD siklus: Tahap 1 min. 1 referral, Tahap 2 min. 2 referral, Tahap 3 min. 5 referral langsung aktif pada siklus berjalan sebelum reset siklus.",
+      "Penarikan dana (WD): biaya admin 10% ditambah biaya bank transfer (bawaan Rp5.000, sesuai pengaturan aktif) ditampilkan transparan sebelum pengajuan, dan WD minimal Rp2.000.000 melewati verifikasi dua tahap (maker-checker).",
     ],
     honestNote:
-      "Estimasi pertumbuhan 7–14 hari atau potensi hingga Rp16 juta+ per siklus adalah simulasi bersyarat bila mitra dan syarat referral terpenuhi, bukan janji tanggal atau nominal pasti.",
+      "Simulasi potensi hingga Rp16 juta+ per siklus adalah simulasi bersyarat bila 5 mitra dan syarat referral terpenuhi, bukan janji tanggal atau nominal pasti.",
   },
   {
     id: "perpustakaan-ebook",
@@ -129,7 +130,7 @@ export const PRESENTATION_SLIDES: PresentationSlide[] = [
     summary:
       "Menjawab keraguan calon member dengan fakta sistem yang terbuka dan bertanggung jawab.",
     points: [
-      "Apakah pasti balik modal dalam 7–14 hari? Tidak ada jaminan tanggal pasti; kecepatan bergantung pada pertumbuhan member aktif di antrean FIFO.",
+      "Apakah ada jaminan waktu balik modal? Tidak ada jaminan tanggal pasti; kecepatan bergantung pada laju pertumbuhan member aktif di antrean FIFO dan pemenuhan syarat referral.",
       "Apakah wajib mengajak orang? Untuk menarik saldo siklus di tiap tahap, sistem mewajibkan syarat referral langsung (1 / 2 / 5 referral).",
       "Apakah saldo & eBook hilang setelah Tahap 3 reset? Tidak. Saldo siap WD dan koleksi eBook Anda tetap tersimpan.",
       "Bagaimana jika ada kendala? Gunakan Pusat Bantuan & Ruang Chat Admin di dalam aplikasi.",
@@ -196,13 +197,13 @@ export function buildMarketingTemplates(params: {
       id: "offline-1min",
       title: "Naskah Presentasi Offline (1 Menit)",
       channel: "Tatap Muka / Zoom Singkat",
-      body: `"Singkatnya, ${BRAND_CONFIG.name} adalah platform perpustakaan eBook edukasi yang dipadukan dengan sistem komunitas 3 tahap berbasis antrean FIFO 5 mitra.\n\nYang bikin nyaman, sebelum bayar aktivasi pun siapa saja bisa daftar gratis dan langsung membaca 2 eBook Starter selama 30 hari. Kalau cocok dan ingin lanjut, biaya aktivasi awalnya transparan (Rp500.000 + Rp50.000 + kode unik), dan setiap tahap punya syarat referral yang jelas—tidak ada janji hasil instan tanpa aktivitas.\n\nKalau tertarik melihat detail skemanya, silakan scan atau buka link referral saya di ${link}."`,
+      body: `"Singkatnya, ${BRAND_CONFIG.name} adalah platform perpustakaan eBook edukasi yang dipadukan dengan sistem komunitas 3 tahap berbasis antrean FIFO 5 mitra.\n\nYang bikin nyaman, sebelum bayar aktivasi pun siapa saja bisa daftar gratis dan langsung membaca 2 eBook Starter selama 30 hari. Kalau cocok dan ingin lanjut, biaya aktivasi awalnya transparan (Rp500.000 + Rp50.000 + biaya layanan/bank bawaan Rp5.000 sesuai pengaturan aktif + kode unik), dan setiap tahap punya syarat referral yang jelas—tidak ada janji hasil instan tanpa aktivitas.\n\nKalau tertarik melihat detail skemanya, silakan scan atau buka link referral saya di ${link}."`,
     },
     {
       id: "offline-5min",
       title: "Naskah Presentasi Offline (5 Menit)",
       channel: "Presentasi Lengkap",
-      body: `1. Pembuka (1 menit): Perkenalkan ${BRAND_CONFIG.name} sebagai platform edukasi eBook digital yang terbuka soal mekanisme komunitasnya.\n2. Produk & Starter (1 menit): Jelaskan bahwa pendaftar gratis langsung mendapat 2 eBook Starter selama 30 hari, lalu kuota bertambah menjadi 20 / 30 / 50 judul di Fase 1 / 2 / 3.\n3. Cara Kerja & Biaya (1,5 menit): Terangkan antrean FIFO 5 mitra per tahap, biaya aktivasi Rp500.000 + Rp50.000 + kode unik 3 digit, bonus referral Rp100.000, serta biaya admin WD 10%.\n4. Keamanan & Penegasan Jujur (1 menit): Tegaskan fitur kunci rekening, watermark eBook, dan bahwa estimasi pertumbuhan bergantung pada pertumbuhan jaringan—bukan jaminan hasil pasti.\n5. Penutup & CTA (30 detik): Arahkan audiens mendaftar gratis via ${link} untuk mencoba eBook Starter terlebih dahulu.`,
+      body: `1. Pembuka (1 menit): Perkenalkan ${BRAND_CONFIG.name} sebagai platform edukasi eBook digital yang terbuka soal mekanisme komunitasnya.\n2. Produk & Starter (1 menit): Jelaskan bahwa pendaftar gratis langsung mendapat 2 eBook Starter selama 30 hari, lalu kuota bertambah menjadi 20 / 30 / 50 judul di Fase 1 / 2 / 3.\n3. Cara Kerja & Biaya (1,5 menit): Terangkan antrean FIFO 5 mitra per tahap, biaya aktivasi Rp500.000 + Rp50.000 + biaya bank bawaan Rp5.000 (sesuai pengaturan aktif) + kode unik 3 digit melalui kanal manual/QRIS/VA yang aktif, bonus referral Rp100.000, serta biaya WD (admin 10% + biaya bank bawaan Rp5.000, dan verifikasi dua tahap untuk WD minimal Rp2.000.000).\n4. Keamanan & Penegasan Jujur (1 menit): Tegaskan fitur kunci rekening (cooldown 24 jam pasca-unlock), watermark eBook, dan bahwa simulasi pertumbuhan bergantung pada pertumbuhan jaringan—bukan jaminan hasil pasti.\n5. Penutup & CTA (30 detik): Arahkan audiens mendaftar gratis via ${link} untuk mencoba eBook Starter terlebih dahulu.`,
     },
   ];
 }

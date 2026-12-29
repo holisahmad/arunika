@@ -55,3 +55,6 @@ desktop.ini
 *~
 .vscode/
 .idea/
+
+# Local backup artifacts
+/backups/

@@ -11,6 +11,11 @@ import {
   recordFailedLogin,
 } from "@/lib/rate-limit";
 import { isTempPasswordExpired } from "@/lib/admin-assistance";
+import {
+  getOrCreateRequestId,
+  logStructured,
+  sendOpsAlert,
+} from "@/lib/logger";
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(2),
@@ -31,6 +36,7 @@ export async function POST(request: Request) {
     );
   }
 
+  const requestId = getOrCreateRequestId(request);
   try {
     const body = await request.json();
     const parsed = loginSchema.safeParse(body);
@@ -141,7 +147,23 @@ export async function POST(request: Request) {
     });
     return res;
   } catch (err) {
-    console.error("Login error:", err);
-    return NextResponse.json({ error: "Gagal login." }, { status: 500 });
+    logStructured({
+      level: "error",
+      event: "AUTH_LOGIN_ERROR",
+      requestId,
+      route: "/api/auth/login",
+      msg: "Gagal memproses login.",
+      meta: err,
+    });
+    sendOpsAlert({
+      event: "AUTH_LOGIN_ERROR",
+      requestId,
+      route: "/api/auth/login",
+      msg: "Error 500 pada endpoint login.",
+    });
+    return NextResponse.json(
+      { error: "Gagal login." },
+      { status: 500, headers: { "x-request-id": requestId } }
+    );
   }
 }

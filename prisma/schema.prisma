@@ -124,6 +124,9 @@ model User {
   sessionVersion        Int       @default(1)
   termsVersion  String?
   termsAcceptedAt DateTime?
+  lastNotifSeenAt      DateTime?
+  notifLiveToastOptOut Boolean   @default(false)
+  notifStarterOptOut   Boolean   @default(false)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 

@@ -10,6 +10,11 @@ import {
   signSessionToken,
 } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/audit";
+import {
+  getOrCreateRequestId,
+  logStructured,
+  sendOpsAlert,
+} from "@/lib/logger";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
   BANK_UNLOCK_COOLDOWN_HOURS,
@@ -30,6 +35,12 @@ import {
   validateCriticalConfirmWord,
   validateCriticalReason,
 } from "@/lib/critical-controls";
+import {
+  ANONYMIZE_CONFIRM_WORD,
+  buildAnonymizedUserData,
+  checkAnonymizeEligibility,
+  isUserAnonymized,
+} from "@/lib/privacy-helpers";
 
 const controlSchema = z.discriminatedUnion("action", [
   z.object({
@@ -97,6 +108,12 @@ const controlSchema = z.discriminatedUnion("action", [
     source: z.enum(RESET_PASSWORD_SOURCES),
     checklistVerified: z.boolean(),
     reason: z.string().min(5, "Alasan reset password wajib diisi (min. 5 karakter)."),
+  }),
+  z.object({
+    action: z.literal("ADMIN_ANONYMIZE_USER"),
+    targetUserId: z.string(),
+    confirmWord: z.string().trim(),
+    reason: z.string().min(5, "Alasan anonimisasi akun wajib diisi (min. 5 karakter)."),
   }),
 ]);
 
@@ -632,9 +649,150 @@ export async function POST(request: Request) {
       });
     }
 
+    if (data.action === "ADMIN_ANONYMIZE_USER") {
+      if (data.confirmWord.toUpperCase() !== ANONYMIZE_CONFIRM_WORD) {
+        return NextResponse.json(
+          { error: `Ketik kata konfirmasi ${ANONYMIZE_CONFIRM_WORD} dengan benar.` },
+          { status: 400 }
+        );
+      }
+
+      const reasonCheck = validateCriticalReason(data.reason);
+      if (!reasonCheck.ok) {
+        return NextResponse.json({ error: reasonCheck.error }, { status: 400 });
+      }
+
+      const result = await prisma.$transaction(async (tx) => {
+        const lockedRows = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM "User" WHERE id = ${data.targetUserId} FOR UPDATE
+        `;
+        if (lockedRows.length === 0) {
+          return { ok: false as const, status: 404, error: "Akun member tidak ditemukan." };
+        }
+
+        const [target, pendingDepositCount, pendingWithdrawalCount] =
+          await Promise.all([
+            tx.user.findUnique({
+              where: { id: data.targetUserId },
+              select: {
+                id: true,
+                username: true,
+                email: true,
+                role: true,
+                wallet: {
+                  select: {
+                    referralBalance: true,
+                    cycleWithdrawableBalance: true,
+                    lockedStageBalance: true,
+                    consultantBalance: true,
+                    developerBalance: true,
+                  },
+                },
+              },
+            }),
+            tx.deposit.count({
+              where: { userId: data.targetUserId, status: "PENDING" },
+            }),
+            tx.withdrawal.count({
+              where: { userId: data.targetUserId, status: "PENDING" },
+            }),
+          ]);
+
+        if (!target) {
+          return { ok: false as const, status: 404, error: "Akun member tidak ditemukan." };
+        }
+
+        const guard = canTargetMemberControl(
+          target.role,
+          target.id,
+          auth.session.userId
+        );
+        if (!guard.ok) {
+          return { ok: false as const, status: 403, error: guard.error };
+        }
+
+        const eligibility = checkAnonymizeEligibility({
+          role: target.role,
+          isAnonymized: isUserAnonymized(target.email, target.username),
+          wallet: target.wallet,
+          pendingDepositCount,
+          pendingWithdrawalCount,
+        });
+        if (!eligibility.ok) {
+          return { ok: false as const, status: 400, error: eligibility.error };
+        }
+
+        const anonData = buildAnonymizedUserData();
+        await tx.bankAccount.deleteMany({ where: { userId: target.id } });
+        await tx.user.update({
+          where: { id: target.id },
+          data: {
+            ...anonData,
+            sessionVersion: { increment: 1 },
+          },
+        });
+
+        await tx.supportTicket.updateMany({
+          where: {
+            userId: target.id,
+            status: { in: ["OPEN", "IN_PROGRESS", "PENDING_MEMBER", "PENDING_INTERNAL"] },
+          },
+          data: {
+            status: "RESOLVED",
+            resolutionNote: "Akun telah dianonimisasi sesuai kebijakan privasi.",
+            resolvedById: auth.session.userId,
+            resolvedAt: new Date(),
+          },
+        });
+
+        return {
+          ok: true as const,
+          anonymizedUsername: anonData.username,
+          previousUsername: target.username,
+        };
+      });
+
+      if (!result.ok) {
+        return NextResponse.json({ error: result.error }, { status: result.status });
+      }
+
+      await recordAuditLog({
+        actorId: auth.session.userId,
+        action: "ADMIN_ANONYMIZE_USER",
+        targetUserId: data.targetUserId,
+        ipAddress,
+        metadata: {
+          reason: reasonCheck.reason,
+          anonymizedUsername: result.anonymizedUsername,
+        },
+      });
+
+      return NextResponse.json({
+        ok: true,
+        anonymizedUsername: result.anonymizedUsername,
+      });
+    }
+
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("Admin control error:", err);
-    return NextResponse.json({ error: "Gagal menjalankan perintah." }, { status: 500 });
+    const requestId = getOrCreateRequestId(request);
+    logStructured({
+      level: "error",
+      event: "ADMIN_CONTROL_ERROR",
+      requestId,
+      route: "/api/admin/controls",
+      msg: "Gagal menjalankan perintah kontrol admin.",
+      meta: err,
+    });
+    sendOpsAlert({
+      event: "ADMIN_CONTROL_ERROR",
+      requestId,
+      route: "/api/admin/controls",
+      msg: "Error 500 pada endpoint kontrol admin.",
+    });
+    return NextResponse.json(
+      { error: "Gagal menjalankan perintah." },
+      { status: 500, headers: { "x-request-id": requestId } }
+    );
   }
 }

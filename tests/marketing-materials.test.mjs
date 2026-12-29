@@ -32,10 +32,52 @@ test("PRESENTATION_SLIDES covers 7 ordered sections with honest disclaimers", ()
 
   assert.match(combined, /FIFO/i);
   assert.match(combined, /Rp500\.000/);
+  assert.match(combined, /Rp5\.000/);
+  assert.match(combined, /Rp2\.000\.000/);
   assert.match(combined, /10%/);
   assert.match(combined, /20 \/ 30 \/ 50|20 eBook/i);
   assert.match(combined, /tidak ada jaminan|bukan janji/i);
+  assert.equal(/7[–-]14\s*hari/i.test(combined), false);
+  assert.equal(/550\.666/.test(combined), false);
   assert.ok(OBJECTION_ANSWERS.length >= 4);
+});
+
+test("Ketentuan, Help, Banner, and Landing texts remain consistent with system rules", () => {
+  const filesToCheck = [
+    "src/app/ketentuan/page.tsx",
+    "src/app/help/page.tsx",
+    "src/app/marketing/page.tsx",
+    "src/components/DashboardBannerSlider.tsx",
+    "src/components/LandingParallax.tsx",
+    "src/lib/marketing-materials.ts",
+  ];
+  for (const rel of filesToCheck) {
+    const content = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+    assert.equal(
+      /550\.666|7[–-]14\s*hari|2 referral baru|diverifikasi secara manual/i.test(
+        content
+      ),
+      false,
+      `Outdated wording found in ${rel}`
+    );
+  }
+
+  const ketentuan = fs.readFileSync(
+    path.join(process.cwd(), "src/app/ketentuan/page.tsx"),
+    "utf8"
+  );
+  assert.match(ketentuan, /Rp5\.000/);
+  assert.match(ketentuan, /Rp2\.000\.000/);
+  assert.match(ketentuan, /QRIS/i);
+  assert.match(ketentuan, /24 jam/);
+
+  const help = fs.readFileSync(
+    path.join(process.cwd(), "src/app/help/page.tsx"),
+    "utf8"
+  );
+  assert.match(help, /Rp5\.000/);
+  assert.match(help, /Rp2\.000\.000/);
+  assert.match(help, /minimal 2 referral langsung aktif pada siklus berjalan/);
 });
 
 test("buildMarketingTemplates injects user referral URL and builds safe WhatsApp share URL", () => {
