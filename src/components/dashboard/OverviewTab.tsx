@@ -246,7 +246,7 @@ export function OverviewTab({
           description={
             isResetAwaiting
               ? "Saldo WD dan koleksi eBook Anda tetap aman. Lakukan deposit ulang untuk mengaktifkan siklus baru."
-              : "Lakukan Deposit Aktivasi Tahap 1 untuk masuk ke antrean 5-slot dan membuka kuota 20 eBook."
+              : "Lakukan Deposit Aktivasi Tahap 1 untuk masuk ke antrean 5-mitra dan membuka kuota 20 eBook."
           }
           action={
             <Button size="sm" onClick={onGoDeposit}>
@@ -462,7 +462,7 @@ export function OverviewTab({
             <h2 className="font-heading text-xl font-bold text-zinc-900 mt-1">
               {isUnpaid
                 ? "Belum masuk antrean tahap"
-                : `${filledCount} dari 5 slot terisi`}
+                : `${filledCount} dari 5 mitra terisi`}
             </h2>
           </div>
 
@@ -585,7 +585,7 @@ export function OverviewTab({
             </div>
             <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
               Bonus per referral langsung yang membayar Tahap 1. Referral
-              langsung tidak otomatis mengisi slot FIFO Anda.
+              langsung tidak otomatis mengisi mitra FIFO Anda.
             </p>
           </div>
         </Card>

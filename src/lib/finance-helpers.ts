@@ -89,9 +89,11 @@ export interface ReconciliationInput {
   depositApprovedTotal: number;
   depositBaseTotal: number;
   depositActivationTotal: number;
+  depositBankFeeTotal?: number;
   depositUniqueCodeTotal: number;
   wdApprovedGross: number;
   wdApprovedFee: number;
+  wdApprovedBankFee?: number;
   wdApprovedNet: number;
   wdCompanySharePct: number;
   walletSumTotal: number;
@@ -117,10 +119,14 @@ export function computeFinanceReconciliation(
     input.depositApprovedTotal -
     (input.depositBaseTotal +
       input.depositActivationTotal +
+      (input.depositBankFeeTotal ?? 0) +
       input.depositUniqueCodeTotal);
 
   const wdMathDiff =
-    input.wdApprovedGross - (input.wdApprovedFee + input.wdApprovedNet);
+    input.wdApprovedGross -
+    (input.wdApprovedFee +
+      (input.wdApprovedBankFee ?? 0) +
+      input.wdApprovedNet);
 
   const walletVsLedgerDiff = input.walletSumTotal - input.ledgerNetSumTotal;
 

@@ -68,7 +68,7 @@ export function SlotProgress({
                   : "font-medium text-zinc-400"
               }`}
             >
-              {slot.filled ? slot.label || `Slot ${slot.index}` : "Kosong"}
+              {slot.filled ? slot.label || `Mitra ${slot.index}` : "Kosong"}
             </span>
           </div>
         ))}

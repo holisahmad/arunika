@@ -164,6 +164,20 @@ export async function POST(request: Request) {
         );
       }
 
+      const existingWa = await prisma.user.findFirst({
+        where: { waNumber: waCheck.normalized },
+        select: { id: true },
+      });
+      if (existingWa) {
+        return NextResponse.json(
+          {
+            error:
+              "Nomor WhatsApp sudah terdaftar di akun lain. Hubungi Admin bila Anda merasa ini nomor Anda sendiri.",
+          },
+          { status: 409 }
+        );
+      }
+
       const city = (parsed.data.city || "").trim();
       if (city.length < 2 || city.length > 60) {
         return NextResponse.json(

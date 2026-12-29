@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/auth";
 import { maskAccountNumber } from "@/lib/dashboard-helpers";
 import { maskBankSnapshot } from "@/lib/deposit-invoice";
+import { getGatewayRuntimeConfig } from "@/lib/payment-gateway";
 
 export async function GET() {
   const session = await getServerSession();
@@ -151,9 +152,16 @@ export async function GET() {
       select: {
         id: true,
         cycleNumber: true,
+        bankFee: true,
         uniqueCode: true,
         totalAmount: true,
         paymentMethod: true,
+        provider: true,
+        gatewayStatus: true,
+        gatewayBankCode: true,
+        gatewayPayCode: true,
+        gatewayExpiresAt: true,
+        gatewayPaidAt: true,
         status: true,
         rejectReason: true,
         createdAt: true,
@@ -218,15 +226,23 @@ export async function GET() {
   const { passwordHash, googleId, ...safeUser } = user;
   const isDeveloper = user.role === "DEVELOPER";
 
+  const gatewayCfg = await getGatewayRuntimeConfig();
+
   let developerBreakdown:
-    | { uniqueCodeTotal: number; wdFeeShareTotal: number }
+    | {
+        uniqueCodeTotal: number;
+        wdFeeShareTotal: number;
+        bankFeeTotal: number;
+      }
     | undefined;
   if (isDeveloper) {
     const devAgg = await prisma.ledgerTransaction.groupBy({
       by: ["bucket"],
       where: {
         userId: session.userId,
-        bucket: { in: ["UNIQUE_CODE_POOL", "DEVELOPER_FEE"] },
+        bucket: {
+          in: ["UNIQUE_CODE_POOL", "DEVELOPER_FEE", "DEVELOPER_BANK_FEE"],
+        },
         amount: { gt: 0 },
       },
       _sum: { amount: true },
@@ -236,6 +252,8 @@ export async function GET() {
         devAgg.find((r) => r.bucket === "UNIQUE_CODE_POOL")?._sum.amount ?? 0,
       wdFeeShareTotal:
         devAgg.find((r) => r.bucket === "DEVELOPER_FEE")?._sum.amount ?? 0,
+      bankFeeTotal:
+        devAgg.find((r) => r.bucket === "DEVELOPER_BANK_FEE")?._sum.amount ?? 0,
     };
   }
 
@@ -260,6 +278,14 @@ export async function GET() {
     paidReferralCount,
     starterCount: Math.min(2, starterCount),
     wallet: safeWallet,
+    gateway: {
+      wdBankFee: gatewayCfg.wdBankFee,
+      depositBankFee: gatewayCfg.depositBankFee,
+      disbursementEnabled: gatewayCfg.disbursementEnabled,
+      qrisEnabled: gatewayCfg.qrisEnabled,
+      vaEnabled: gatewayCfg.vaEnabled,
+      isMockMode: gatewayCfg.isMockMode,
+    },
     ...(developerBreakdown ? { developerBreakdown } : {}),
     activeCycle: cycles[0]
       ? {

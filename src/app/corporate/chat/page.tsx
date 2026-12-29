@@ -832,7 +832,7 @@ export default function CorporateChatWorkspacePage() {
               </div>
               {activeSlot && (
                 <div className="text-zinc-600">
-                  Slot Tahap {activeSlot.stage}:{" "}
+                  Mitra Tahap {activeSlot.stage}:{" "}
                   <strong className="font-mono">
                     {activeSlot.childrenCount}/5
                   </strong>{" "}

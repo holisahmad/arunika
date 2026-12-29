@@ -108,7 +108,7 @@ async function buildMemberNotifications(userId: string): Promise<NotificationIte
     items.push({
       id: `cycle-${latestCycle.id}-${latestCycle.status}`,
       title: `Siklus #${latestCycle.cycleNumber}: ${stageText}`,
-      description: "Pantau progres 5 slot dan syarat naik tahap Anda.",
+      description: "Pantau progres 5 mitra dan syarat naik tahap Anda.",
       href: "/dashboard?tab=network",
       tone: "info",
       createdAt: latestCycle.updatedAt.toISOString(),
@@ -119,11 +119,11 @@ async function buildMemberNotifications(userId: string): Promise<NotificationIte
   if (activeSlot && activeSlot.childrenCount > 0) {
     items.push({
       id: `slot-${activeSlot.id}-${activeSlot.childrenCount}`,
-      title: `${activeSlot.childrenCount} dari 5 slot terisi (Tahap ${activeSlot.stage})`,
+      title: `${activeSlot.childrenCount} dari 5 mitra terisi (Tahap ${activeSlot.stage})`,
       description:
         activeSlot.childrenCount >= 5
-          ? "Semua 5 slot tahap ini telah terisi."
-          : "Antrean FIFO mengisi slot di bawah Anda.",
+          ? "Semua 5 mitra tahap ini telah terisi."
+          : "Antrean FIFO mengisi mitra di bawah Anda.",
       href: "/dashboard?tab=network",
       tone: activeSlot.childrenCount >= 5 ? "success" : "info",
       createdAt: activeSlot.qualifiedAt.toISOString(),

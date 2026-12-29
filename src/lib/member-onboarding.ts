@@ -106,7 +106,7 @@ export function buildOnboardingChecklist(
           : "Bayar Deposit Aktivasi Siklus",
       description: input.hasPendingDeposit
         ? "Bukti transfer Anda sedang diverifikasi Admin Member."
-        : "Masuk antrean FIFO 5-slot dan buka kuota 20 eBook Fase 1.",
+        : "Masuk antrean FIFO 5-mitra dan buka kuota 20 eBook Fase 1.",
       done: isCycleActive,
       actionLabel: input.hasPendingDeposit ? "Cek Status" : "Deposit Sekarang",
       actionType: "deposit",
@@ -146,7 +146,7 @@ export function buildMemberJourneySummary(
     input.cycleStatus === "REGISTERED_UNPAID" ||
     input.cycleStatus === "RESET_AWAITING_DEPOSIT";
 
-  let whereAmI = `Siklus ${input.cycleNumber} · Tahap ${input.currentStage} (${input.filledSlots}/5 slot terisi)`;
+  let whereAmI = `Siklus ${input.cycleNumber} · Tahap ${input.currentStage} (${input.filledSlots}/5 mitra terisi)`;
   if (input.cycleStatus === "RESET_AWAITING_DEPOSIT") {
     whereAmI = `Siklus ${input.cycleNumber} · Menunggu Deposit Ulang`;
   } else if (isUnpaid && input.hasPendingDeposit) {
@@ -166,7 +166,7 @@ export function buildMemberJourneySummary(
     } else if (input.lastReadTitle) {
       whatHappened = `Terakhir membaca "${input.lastReadTitle}".`;
     } else if (!isUnpaid) {
-      whatHappened = `Aktif di antrean FIFO Tahap ${input.currentStage} dengan ${input.filledSlots}/5 slot terisi.`;
+      whatHappened = `Aktif di antrean FIFO Tahap ${input.currentStage} dengan ${input.filledSlots}/5 mitra terisi.`;
     }
   }
 
@@ -186,7 +186,7 @@ export function buildMemberJourneySummary(
           ? "Lakukan Deposit Ulang Siklus"
           : "Lakukan Deposit Aktivasi Tahap 1",
       description:
-        "Transfer sesuai kode unik agar akun Anda masuk antrean FIFO 5-slot dan membuka kuota 20 eBook.",
+        "Transfer sesuai kode unik agar akun Anda masuk antrean FIFO 5-mitra dan membuka kuota 20 eBook.",
       actionLabel:
         input.cycleStatus === "RESET_AWAITING_DEPOSIT"
           ? "Deposit Ulang"
@@ -205,7 +205,7 @@ export function buildMemberJourneySummary(
     nextStep = {
       title: "Saldo siap ditarik tersedia",
       description:
-        "Anda memiliki saldo siap WD. Ajukan penarikan atau pantau progres slot jaringan Anda.",
+        "Anda memiliki saldo siap WD. Ajukan penarikan atau pantau progres mitra jaringan Anda.",
       actionLabel: "Ajukan WD",
       actionType: "wallet",
     };
@@ -219,9 +219,9 @@ export function buildMemberJourneySummary(
     };
   } else {
     nextStep = {
-      title: "Pantau slot & lanjutkan edukasi eBook",
+      title: "Pantau mitra & lanjutkan edukasi eBook",
       description:
-        "Periksa progres 5-slot tahap Anda dan lanjutkan bacaan eBook sesuai fase.",
+        "Periksa progres 5-mitra tahap Anda dan lanjutkan bacaan eBook sesuai fase.",
       actionLabel: "Pantau Jaringan",
       actionType: "network",
     };

@@ -154,7 +154,7 @@ export function LandingParallax({
             <>
               <StatCard
                 label="Kapasitas Jaringan"
-                value="5 Slot"
+                value="5 Mitra"
                 subtitle="Per parent tiap tahap"
               />
               <StatCard
@@ -196,11 +196,11 @@ export function LandingParallax({
               01 / CARA KERJA
             </div>
             <h2 className="font-heading text-xl md:text-2xl font-extrabold text-zinc-900">
-              Lima slot di setiap tahap
+              Lima mitra di setiap tahap
             </h2>
             <p className="text-sm text-zinc-600 leading-relaxed max-w-3xl">
               Antrean global memakai FIFO berdasarkan waktu konfirmasi
-              pembayaran. Satu parent menampung maksimal 5 member, tanpa slot
+              pembayaran. Satu parent menampung maksimal 5 member, tanpa mitra
               ganda.
             </p>
             <div className="grid grid-cols-5 gap-2.5 pt-1 max-w-2xl">

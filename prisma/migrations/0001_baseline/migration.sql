@@ -1,4 +1,4 @@
-﻿-- CreateEnum
+-- CreateEnum
 CREATE TYPE "UserRole" AS ENUM ('COMPANY_MAIN', 'ADMIN_MEMBER', 'CONSULTANT', 'DEVELOPER', 'MEMBER');
 
 -- CreateEnum
@@ -23,7 +23,7 @@ CREATE TYPE "TicketCategory" AS ENUM ('DEPOSIT', 'WITHDRAWAL', 'BANK_LOCK', 'EBO
 CREATE TYPE "TicketPriority" AS ENUM ('LOW', 'NORMAL', 'HIGH', 'URGENT');
 
 -- CreateEnum
-CREATE TYPE "LedgerBucket" AS ENUM ('REFERRAL_BALANCE', 'CYCLE_WITHDRAWABLE', 'LOCKED_STAGE', 'CONSULTANT_BALANCE', 'DEVELOPER_BALANCE', 'COMPANY_POOL', 'UNIQUE_CODE_POOL', 'DEVELOPER_FEE');
+CREATE TYPE "LedgerBucket" AS ENUM ('REFERRAL_BALANCE', 'CYCLE_WITHDRAWABLE', 'LOCKED_STAGE', 'CONSULTANT_BALANCE', 'DEVELOPER_BALANCE', 'COMPANY_POOL', 'UNIQUE_CODE_POOL', 'DEVELOPER_FEE', 'DEVELOPER_BANK_FEE');
 
 -- CreateTable
 CREATE TABLE "User" (
@@ -124,10 +124,20 @@ CREATE TABLE "Deposit" (
     "cycleNumber" INTEGER NOT NULL DEFAULT 1,
     "baseAmount" INTEGER NOT NULL DEFAULT 500000,
     "activationFee" INTEGER NOT NULL DEFAULT 50000,
+    "bankFee" INTEGER NOT NULL DEFAULT 0,
     "uniqueCode" INTEGER NOT NULL,
     "totalAmount" INTEGER NOT NULL,
     "paymentMethod" TEXT NOT NULL DEFAULT 'TRANSFER_MANUAL',
-    "proofImageUrl" TEXT NOT NULL,
+    "provider" TEXT,
+    "externalId" TEXT,
+    "gatewayStatus" TEXT,
+    "gatewayBankCode" TEXT,
+    "gatewayPayCode" TEXT,
+    "gatewayExpiresAt" TIMESTAMP(3),
+    "gatewayPaidAt" TIMESTAMP(3),
+    "gatewaySummaryJson" TEXT,
+    "proofImageUrl" TEXT NOT NULL DEFAULT '',
+    "proofHash" TEXT,
     "status" "DepositStatus" NOT NULL DEFAULT 'PENDING',
     "rejectReason" TEXT,
     "reviewedById" TEXT,
@@ -146,10 +156,20 @@ CREATE TABLE "Withdrawal" (
     "grossAmount" INTEGER NOT NULL,
     "feePercent" INTEGER NOT NULL DEFAULT 10,
     "feeAmount" INTEGER NOT NULL,
+    "bankFee" INTEGER NOT NULL DEFAULT 0,
     "netAmount" INTEGER NOT NULL,
     "bankSnapshotJson" TEXT NOT NULL,
     "status" "WithdrawalStatus" NOT NULL DEFAULT 'PENDING',
+    "provider" TEXT,
+    "externalId" TEXT,
+    "gatewayStatus" TEXT,
+    "gatewayCompletedAt" TIMESTAMP(3),
+    "gatewayFailureReason" TEXT,
+    "gatewaySummaryJson" TEXT,
     "rejectReason" TEXT,
+    "firstCheckedById" TEXT,
+    "firstCheckedAt" TIMESTAMP(3),
+    "firstCheckNote" TEXT,
     "reviewedById" TEXT,
     "reviewedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -331,6 +351,9 @@ CREATE INDEX "User_role_idx" ON "User"("role");
 CREATE INDEX "User_city_idx" ON "User"("city");
 
 -- CreateIndex
+CREATE INDEX "User_waNumber_idx" ON "User"("waNumber");
+
+-- CreateIndex
 CREATE INDEX "User_referredById_idx" ON "User"("referredById");
 
 -- CreateIndex
@@ -367,16 +390,31 @@ CREATE INDEX "MatrixSlot_userId_stage_idx" ON "MatrixSlot"("userId", "stage");
 CREATE UNIQUE INDEX "MatrixSlot_cycleId_stage_key" ON "MatrixSlot"("cycleId", "stage");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "Deposit_externalId_key" ON "Deposit"("externalId");
+
+-- CreateIndex
 CREATE INDEX "Deposit_status_createdAt_idx" ON "Deposit"("status", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "Deposit_userId_createdAt_idx" ON "Deposit"("userId", "createdAt");
 
 -- CreateIndex
+CREATE INDEX "Deposit_proofHash_idx" ON "Deposit"("proofHash");
+
+-- CreateIndex
+CREATE INDEX "Deposit_gatewayStatus_idx" ON "Deposit"("gatewayStatus");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Withdrawal_externalId_key" ON "Withdrawal"("externalId");
+
+-- CreateIndex
 CREATE INDEX "Withdrawal_status_createdAt_idx" ON "Withdrawal"("status", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "Withdrawal_userId_createdAt_idx" ON "Withdrawal"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "Withdrawal_gatewayStatus_idx" ON "Withdrawal"("gatewayStatus");
 
 -- CreateIndex
 CREATE INDEX "LedgerTransaction_userId_createdAt_idx" ON "LedgerTransaction"("userId", "createdAt");
@@ -479,6 +517,9 @@ ALTER TABLE "Deposit" ADD CONSTRAINT "Deposit_reviewedById_fkey" FOREIGN KEY ("r
 
 -- AddForeignKey
 ALTER TABLE "Withdrawal" ADD CONSTRAINT "Withdrawal_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Withdrawal" ADD CONSTRAINT "Withdrawal_firstCheckedById_fkey" FOREIGN KEY ("firstCheckedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Withdrawal" ADD CONSTRAINT "Withdrawal_reviewedById_fkey" FOREIGN KEY ("reviewedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;

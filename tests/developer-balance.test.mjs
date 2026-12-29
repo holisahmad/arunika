@@ -43,6 +43,7 @@ test("Saldo Pengembang labels and 0% fee withdrawal breakdown work accurately", 
     grossAmount: 50_000,
     feePercent: 0,
     feeAmount: 0,
+    bankFee: 0,
     netAmount: 50_000,
     companyFeeShare: 0,
     developerFeeShare: 0,
@@ -112,7 +113,7 @@ test("Wallet, Matrix Engine, and Dashboard API enforce atomic Saldo Pengembang r
     path.resolve("src/lib/matrix-engine.ts"),
     "utf8"
   );
-  assert.ok(matrixSrc.includes("developerBalance: { increment: breakdown.uniqueCode }"));
+  assert.ok(matrixSrc.includes("developerBalance: { increment: devCreditTotal }"));
 
   const dashSrc = fs.readFileSync(
     path.resolve("src/app/api/member/dashboard/route.ts"),
@@ -120,4 +121,11 @@ test("Wallet, Matrix Engine, and Dashboard API enforce atomic Saldo Pengembang r
   );
   assert.ok(dashSrc.includes("isDeveloper ? { developerBalance: wallet.developerBalance } : {}"));
   assert.ok(dashSrc.includes("if (isDeveloper)"));
+
+  const corpOverviewSrc = fs.readFileSync(
+    path.resolve("src/app/api/corporate/overview/route.ts"),
+    "utf8"
+  );
+  assert.ok(corpOverviewSrc.includes('in: ["UNIQUE_CODE_POOL", "DEVELOPER_FEE", "DEVELOPER_BANK_FEE"]'));
+  assert.ok(corpOverviewSrc.includes("totalUniqueCode + developerWdFeeLedger + developerBankFeeIncome"));
 });

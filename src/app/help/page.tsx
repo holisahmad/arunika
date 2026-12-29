@@ -22,9 +22,9 @@ const FAQ_CATEGORIES = [
   {
     id: "siklus",
     title: "Siklus & Tahapan",
-    keywords: "siklus tahap fifo antrean slot reset",
+    keywords: "siklus tahap fifo antrean mitra reset",
     answer:
-      "Tahap 1 memerlukan 5 slot dan 1 referral langsung membayar untuk naik ke Tahap 2. Tahap 2 memerlukan 5 slot dan 2 referral baru. Tahap 3 memerlukan 5 slot dan 5 referral sebelum Auto-Reset ke siklus baru dengan saldo & eBook tetap aman.",
+      "Tahap 1 memerlukan 5 mitra dan 1 referral langsung membayar untuk naik ke Tahap 2. Tahap 2 memerlukan 5 mitra dan 2 referral baru. Tahap 3 memerlukan 5 mitra dan 5 referral sebelum Auto-Reset ke siklus baru dengan saldo & eBook tetap aman.",
   },
   {
     id: "deposit",
@@ -45,7 +45,7 @@ const FAQ_CATEGORIES = [
     title: "Bonus Referral",
     keywords: "referral ajak link bonus 100rb komisi",
     answer:
-      "Bonus referral langsung Rp100.000 dikreditkan saat member yang Anda ajak menyelesaikan deposit Tahap 1 terverifikasi. Referral langsung tidak otomatis mengisi slot FIFO Anda.",
+      "Bonus referral langsung Rp100.000 dikreditkan saat member yang Anda ajak menyelesaikan deposit Tahap 1 terverifikasi. Referral langsung tidak otomatis mengisi mitra FIFO Anda.",
   },
   {
     id: "rekening",

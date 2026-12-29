@@ -24,6 +24,8 @@ import { inputBaseClass } from "@/components/ui/FormField";
 import { formatCycleStatusId } from "@/lib/dashboard-helpers";
 import {
   formatCycleStatusLabel,
+  formatGatewayStatusLabel,
+  formatPaymentMethodLabel,
   formatRoleLabel,
   formatWithdrawalSourceLabel,
 } from "@/lib/ui-labels";
@@ -57,6 +59,7 @@ export default function CorporatePortalPage() {
       status: string;
       proofImageUrl: string;
       createdAt?: string;
+      riskSignals?: Array<{ key: string; label: string; tone: "warning" | "danger" }>;
       user: { username: string; fullName: string; city: string };
     }>
   >([]);
@@ -68,6 +71,11 @@ export default function CorporatePortalPage() {
       netAmount: number;
       maskedBankLabel?: string;
       status: string;
+      requiresSecondApproval?: boolean;
+      firstCheckedById?: string | null;
+      firstCheckedAt?: string | null;
+      firstCheckedByUsername?: string | null;
+      riskSignals?: Array<{ key: string; label: string; tone: "warning" | "danger" }>;
       user: { username: string; fullName: string };
     }>
   >([]);
@@ -113,6 +121,11 @@ export default function CorporatePortalPage() {
     WD_FEE_PERCENT: "10",
     WD_COMPANY_SHARE_PERCENT: "80",
     WD_DEVELOPER_SHARE_PERCENT: "20",
+    DEPOSIT_BANK_FEE: "5000",
+    WD_BANK_FEE: "5000",
+    GATEWAY_QRIS_ENABLED: "true",
+    GATEWAY_VA_ENABLED: "true",
+    GATEWAY_DISBURSEMENT_ENABLED: "true",
   });
   const [feedback, setFeedback] = useState("");
   const [feedbackType, setFeedbackType] = useState<"success" | "error">("success");
@@ -189,6 +202,12 @@ export default function CorporatePortalPage() {
               sMap.get("WD_COMPANY_SHARE_PERCENT") || "80",
             WD_DEVELOPER_SHARE_PERCENT:
               sMap.get("WD_DEVELOPER_SHARE_PERCENT") || "20",
+            DEPOSIT_BANK_FEE: sMap.get("DEPOSIT_BANK_FEE") || "5000",
+            WD_BANK_FEE: sMap.get("WD_BANK_FEE") || "5000",
+            GATEWAY_QRIS_ENABLED: sMap.get("GATEWAY_QRIS_ENABLED") || "true",
+            GATEWAY_VA_ENABLED: sMap.get("GATEWAY_VA_ENABLED") || "true",
+            GATEWAY_DISBURSEMENT_ENABLED:
+              sMap.get("GATEWAY_DISBURSEMENT_ENABLED") || "true",
           });
         }
         if (payRes.ok) {
@@ -293,7 +312,7 @@ export default function CorporatePortalPage() {
 
     setConfirmState({
       open: true,
-      title: "Setujui Deposit & Aktifkan Slot",
+      title: "Setujui Deposit & Aktifkan Mitra",
       description:
         "Dana akan langsung didistribikan ke antrean FIFO Tahap 1, bonus referral, dan konsultan.",
       confirmLabel: "Setujui",
@@ -308,7 +327,7 @@ export default function CorporatePortalPage() {
         const d = (await res.json().catch(() => ({}))) as { error?: string };
         notify(
           res.ok
-            ? `Deposit ${depLabel} disetujui dan slot Tahap 1 diaktifkan.`
+            ? `Deposit ${depLabel} disetujui dan mitra Tahap 1 diaktifkan.`
             : normalizeUserErrorMessage(
                 d.error,
                 `Gagal menyetujui deposit ${depLabel}. Muat ulang antrean lalu coba lagi.`
@@ -358,12 +377,30 @@ export default function CorporatePortalPage() {
       return;
     }
 
+    const isSecondStep = Boolean(
+      targetWd?.requiresSecondApproval && targetWd?.firstCheckedById
+    );
+    const isFirstStep = Boolean(
+      targetWd?.requiresSecondApproval && !targetWd?.firstCheckedById
+    );
+
     setConfirmState({
       open: true,
-      title: "Setujui Penarikan Dana (WD)",
-      description:
-        "Pastikan Anda telah mentransfer dana bersih ke rekening tertera sebelum menyetujui.",
-      confirmLabel: "Setujui",
+      title: isFirstStep
+        ? "Periksa & Tandai WD Nominal Besar"
+        : isSecondStep
+        ? "Setujui Final Penarikan Dana (WD)"
+        : "Setujui Penarikan Dana (WD)",
+      description: isFirstStep
+        ? `WD sebesar ${targetWd ? rp(targetWd.grossAmount) : "Rp2.000.000+"} wajib dua pemeriksa berbeda. Langkah ini baru mencatat pemeriksaan pertama; saldo dan status belum berubah.`
+        : isSecondStep
+        ? `Pemeriksa pertama: @${targetWd?.firstCheckedByUsername || "admin"}. Pastikan dana bersih sudah ditransfer sebelum menyetujui final.`
+        : "Pastikan Anda telah mentransfer dana bersih ke rekening tertera sebelum menyetujui.",
+      confirmLabel: isFirstStep
+        ? "Periksa & Tandai"
+        : isSecondStep
+        ? "Setujui Final"
+        : "Setujui",
       variant: "primary",
       onConfirm: async () => {
         setConfirmState(null);
@@ -372,10 +409,15 @@ export default function CorporatePortalPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "APPROVED" }),
         });
-        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        const d = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          status?: string;
+        };
         notify(
           res.ok
-            ? `Penarikan dana ${wdLabel}${targetWd ? ` (bersih ${rp(targetWd.netAmount)})` : ""} berhasil disetujui.`
+            ? d.status === "FIRST_CHECKED"
+              ? `Pemeriksaan pertama WD ${wdLabel} dicatat. Menunggu persetujuan kedua dari admin lain.`
+              : `Penarikan dana ${wdLabel}${targetWd ? ` (bersih ${rp(targetWd.netAmount)})` : ""} berhasil disetujui.`
             : normalizeUserErrorMessage(
                 d.error,
                 `Gagal menyetujui penarikan dana ${wdLabel}. Muat ulang antrean lalu coba lagi.`
@@ -480,6 +522,7 @@ export default function CorporatePortalPage() {
         totalActivationFee: number;
         totalUniqueCode: number;
         developerWdFeeIncome?: number;
+        developerBankFeeIncome?: number;
         wdDeveloperSharePercent?: number;
         totalDeveloperIncome?: number;
         developerAvailableBalance?: number;
@@ -927,7 +970,7 @@ export default function CorporatePortalPage() {
                   </div>
                   <div>
                     <div className="text-zinc-500">
-                      Total Pendapatan Kode Unik
+                      Total Historis Kode Unik (Ledger)
                     </div>
                     <div className="font-mono text-lg font-bold text-[#991B1B] mt-0.5 tabular-nums">
                       {rp(devMetrics.totalUniqueCode)}
@@ -935,10 +978,18 @@ export default function CorporatePortalPage() {
                   </div>
                   <div>
                     <div className="text-zinc-500">
-                      Total Bagian Biaya WD ({devMetrics.wdDeveloperSharePercent ?? 20}%)
+                      Total Historis Bagian Biaya WD ({devMetrics.wdDeveloperSharePercent ?? 20}% · Ledger)
                     </div>
                     <div className="font-mono text-lg font-bold text-emerald-700 mt-0.5 tabular-nums">
                       {rp(devMetrics.developerWdFeeIncome ?? 0)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-zinc-500">
+                      Total Historis Biaya Bank (Ledger)
+                    </div>
+                    <div className="font-mono text-lg font-bold text-zinc-900 mt-0.5 tabular-nums">
+                      {rp(devMetrics.developerBankFeeIncome ?? 0)}
                     </div>
                   </div>
                   <div className="rounded-xl bg-red-50/70 border border-red-200/80 p-3">
@@ -1091,9 +1142,21 @@ export default function CorporatePortalPage() {
                                   </div>
                                   <div className="text-[11px] text-zinc-500 font-mono mt-0.5">
                                     Siklus #{d.cycleNumber ?? 1} ·{" "}
-                                    {d.paymentMethod === "QRIS" ? "QRIS" : "Bank"}
+                                    {formatPaymentMethodLabel(d.paymentMethod)}
                                     {d.uniqueCode ? ` · Kode ${d.uniqueCode}` : ""}
                                   </div>
+                                  {d.riskSignals && d.riskSignals.length > 0 && (
+                                    <div className="flex flex-wrap gap-1 mt-1.5">
+                                      {d.riskSignals.map((sig) => (
+                                        <Badge
+                                          key={sig.key}
+                                          tone={sig.tone === "danger" ? "ditolak" : "menunggu"}
+                                        >
+                                          {sig.label}
+                                        </Badge>
+                                      ))}
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                               <div className="font-mono font-bold text-sm text-zinc-900 shrink-0 tabular-nums">
@@ -1172,6 +1235,23 @@ export default function CorporatePortalPage() {
                                   Sumber: {formatWithdrawalSourceLabel(w.sourceType)}
                                   {w.maskedBankLabel ? ` · ${w.maskedBankLabel}` : ""}
                                 </div>
+                                {w.firstCheckedById && (
+                                  <div className="text-[11px] text-amber-700 font-medium mt-0.5">
+                                    Pemeriksa 1: @{w.firstCheckedByUsername || "admin"} · Menunggu persetujuan kedua
+                                  </div>
+                                )}
+                                {w.riskSignals && w.riskSignals.length > 0 && (
+                                  <div className="flex flex-wrap gap-1 mt-1.5">
+                                    {w.riskSignals.map((sig) => (
+                                      <Badge
+                                        key={sig.key}
+                                        tone={sig.tone === "danger" ? "ditolak" : "menunggu"}
+                                      >
+                                        {sig.label}
+                                      </Badge>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
                               <div className="text-right font-mono tabular-nums">
                                 <div className="font-bold text-zinc-900">
@@ -1183,23 +1263,50 @@ export default function CorporatePortalPage() {
                               </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-2">
-                              <Button
-                                size="sm"
-                                fullWidth
-                                onClick={() => handleReviewWd(w.id, "APPROVED")}
-                              >
-                                Setujui
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                fullWidth
-                                onClick={() => handleReviewWd(w.id, "REJECTED")}
-                              >
-                                Tolak
-                              </Button>
-                            </div>
+                            {(() => {
+                              const currentActorId =
+                                typeof overview?.currentActorId === "string"
+                                  ? overview.currentActorId
+                                  : "";
+                              const blockedSameChecker = Boolean(
+                                w.requiresSecondApproval &&
+                                  w.firstCheckedById &&
+                                  currentActorId &&
+                                  w.firstCheckedById === currentActorId
+                              );
+                              const approveLabel = w.requiresSecondApproval
+                                ? w.firstCheckedById
+                                  ? "Setujui Final"
+                                  : "Periksa & Tandai"
+                                : "Setujui";
+                              return (
+                                <div className="space-y-1.5">
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <Button
+                                      size="sm"
+                                      fullWidth
+                                      disabled={blockedSameChecker}
+                                      onClick={() => handleReviewWd(w.id, "APPROVED")}
+                                    >
+                                      {approveLabel}
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      fullWidth
+                                      onClick={() => handleReviewWd(w.id, "REJECTED")}
+                                    >
+                                      Tolak
+                                    </Button>
+                                  </div>
+                                  {blockedSameChecker && (
+                                    <p className="text-[11px] text-amber-700">
+                                      Anda pemeriksa pertama; persetujuan final harus oleh admin lain.
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </div>
                         ))}
                       <MiniPager
@@ -1338,7 +1445,7 @@ export default function CorporatePortalPage() {
                                     noteLabel:
                                       "Alasan / Nomor Tiket Bantuan (wajib)",
                                     notePlaceholder:
-                                      "Misal: Tiket #... — cek kendala tampilan slot atau saldo...",
+                                      "Misal: Tiket #... — cek kendala tampilan mitra atau saldo...",
                                     onConfirm: async (reason) => {
                                       setConfirmState(null);
                                       const r = await fetch(
@@ -1607,7 +1714,7 @@ export default function CorporatePortalPage() {
                                           noteLabel:
                                             "Alasan / Nomor Tiket Bantuan (wajib)",
                                           notePlaceholder:
-                                            "Misal: Tiket #... — cek kendala tampilan slot atau saldo...",
+                                            "Misal: Tiket #... — cek kendala tampilan mitra atau saldo...",
                                           onConfirm: async (reason) => {
                                             setConfirmState(null);
                                             const r = await fetch(
@@ -2014,6 +2121,11 @@ export default function CorporatePortalPage() {
                           "APP_NAME",
                           "WD_FEE_PERCENT",
                           "WD_COMPANY_SHARE_PERCENT",
+                          "DEPOSIT_BANK_FEE",
+                          "WD_BANK_FEE",
+                          "GATEWAY_QRIS_ENABLED",
+                          "GATEWAY_VA_ENABLED",
+                          "GATEWAY_DISBURSEMENT_ENABLED",
                         ] as const;
                         for (const key of keys) {
                           const r = await fetch("/api/admin/controls", {
@@ -2087,6 +2199,97 @@ export default function CorporatePortalPage() {
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      Biaya Bank Deposit (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.DEPOSIT_BANK_FEE}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          DEPOSIT_BANK_FEE: e.target.value,
+                        })
+                      }
+                      className={`${inputBaseClass} font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      Biaya Bank WD (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.WD_BANK_FEE}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          WD_BANK_FEE: e.target.value,
+                        })
+                      }
+                      className={`${inputBaseClass} font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      QRIS Otomatis
+                    </label>
+                    <select
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.GATEWAY_QRIS_ENABLED}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          GATEWAY_QRIS_ENABLED: e.target.value,
+                        })
+                      }
+                      className={inputBaseClass}
+                    >
+                      <option value="true">Aktif</option>
+                      <option value="false">Nonaktif</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      VA Otomatis
+                    </label>
+                    <select
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.GATEWAY_VA_ENABLED}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          GATEWAY_VA_ENABLED: e.target.value,
+                        })
+                      }
+                      className={inputBaseClass}
+                    >
+                      <option value="true">Aktif</option>
+                      <option value="false">Nonaktif</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      Disbursement WD Otomatis
+                    </label>
+                    <select
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.GATEWAY_DISBURSEMENT_ENABLED}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          GATEWAY_DISBURSEMENT_ENABLED: e.target.value,
+                        })
+                      }
+                      className={inputBaseClass}
+                    >
+                      <option value="true">Aktif</option>
+                      <option value="false">Nonaktif</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
                       Porsi Perusahaan (%)
                     </label>
                     <input
@@ -2110,6 +2313,97 @@ export default function CorporatePortalPage() {
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      Biaya Bank Deposit (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.DEPOSIT_BANK_FEE}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          DEPOSIT_BANK_FEE: e.target.value,
+                        })
+                      }
+                      className={`${inputBaseClass} font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      Biaya Bank WD (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.WD_BANK_FEE}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          WD_BANK_FEE: e.target.value,
+                        })
+                      }
+                      className={`${inputBaseClass} font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      QRIS Otomatis
+                    </label>
+                    <select
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.GATEWAY_QRIS_ENABLED}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          GATEWAY_QRIS_ENABLED: e.target.value,
+                        })
+                      }
+                      className={inputBaseClass}
+                    >
+                      <option value="true">Aktif</option>
+                      <option value="false">Nonaktif</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      VA Otomatis
+                    </label>
+                    <select
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.GATEWAY_VA_ENABLED}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          GATEWAY_VA_ENABLED: e.target.value,
+                        })
+                      }
+                      className={inputBaseClass}
+                    >
+                      <option value="true">Aktif</option>
+                      <option value="false">Nonaktif</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      Disbursement WD Otomatis
+                    </label>
+                    <select
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.GATEWAY_DISBURSEMENT_ENABLED}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          GATEWAY_DISBURSEMENT_ENABLED: e.target.value,
+                        })
+                      }
+                      className={inputBaseClass}
+                    >
+                      <option value="true">Aktif</option>
+                      <option value="false">Nonaktif</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
                       Porsi Developer (%)
                     </label>
                     <input
@@ -2130,6 +2424,97 @@ export default function CorporatePortalPage() {
                       }}
                       className={`${inputBaseClass} font-mono`}
                     />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      Biaya Bank Deposit (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.DEPOSIT_BANK_FEE}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          DEPOSIT_BANK_FEE: e.target.value,
+                        })
+                      }
+                      className={`${inputBaseClass} font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      Biaya Bank WD (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.WD_BANK_FEE}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          WD_BANK_FEE: e.target.value,
+                        })
+                      }
+                      className={`${inputBaseClass} font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      QRIS Otomatis
+                    </label>
+                    <select
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.GATEWAY_QRIS_ENABLED}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          GATEWAY_QRIS_ENABLED: e.target.value,
+                        })
+                      }
+                      className={inputBaseClass}
+                    >
+                      <option value="true">Aktif</option>
+                      <option value="false">Nonaktif</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      VA Otomatis
+                    </label>
+                    <select
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.GATEWAY_VA_ENABLED}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          GATEWAY_VA_ENABLED: e.target.value,
+                        })
+                      }
+                      className={inputBaseClass}
+                    >
+                      <option value="true">Aktif</option>
+                      <option value="false">Nonaktif</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      Disbursement WD Otomatis
+                    </label>
+                    <select
+                      disabled={!isDevConfigEditMode}
+                      value={devConfigForm.GATEWAY_DISBURSEMENT_ENABLED}
+                      onChange={(e) =>
+                        setDevConfigForm({
+                          ...devConfigForm,
+                          GATEWAY_DISBURSEMENT_ENABLED: e.target.value,
+                        })
+                      }
+                      className={inputBaseClass}
+                    >
+                      <option value="true">Aktif</option>
+                      <option value="false">Nonaktif</option>
+                    </select>
                   </div>
                   {isDevConfigEditMode && (
                     <div className="sm:col-span-4 flex justify-end">

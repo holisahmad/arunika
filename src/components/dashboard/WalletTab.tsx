@@ -13,7 +13,7 @@ import { StatusBanner } from "@/components/ui/StatusBanner";
 import { BottomSheet } from "@/components/BottomSheet";
 import { formatLedgerBucketLabel } from "@/lib/deposit-invoice";
 import { MATRIX_CONSTANTS } from "@/lib/matrix-math";
-import { formatWithdrawalSourceLabel } from "@/lib/ui-labels";
+import { formatGatewayStatusLabel, formatWithdrawalSourceLabel } from "@/lib/ui-labels";
 import {
   formatCooldownEndId,
   isBankCooldownActive,
@@ -76,9 +76,10 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
       : MATRIX_CONSTANTS.MEMBER_MIN_WD;
   const isDevSource = wdSource === "DEVELOPER";
   const feePct = isDevSource ? 0 : MATRIX_CONSTANTS.WD_FEE_PERCENT;
+  const wdBankFee = data.gateway?.wdBankFee ?? MATRIX_CONSTANTS.DEFAULT_WD_BANK_FEE;
   const grossPreview = Math.max(0, Math.floor(Number(wdAmount) || 0));
   const feePreview = Math.round((grossPreview * feePct) / 100);
-  const netPreview = Math.max(0, grossPreview - feePreview);
+  const netPreview = Math.max(0, grossPreview - feePreview - wdBankFee);
 
   const cycleStage = data.activeCycle?.currentStage ?? 0;
   const cycleStatus = data.activeCycle?.status || "REGISTERED_UNPAID";
@@ -250,6 +251,13 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
             </span>
             <MoneyText
               amount={feePreview}
+              className="font-semibold text-zinc-900"
+            />
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-zinc-500">Biaya bank gateway</span>
+            <MoneyText
+              amount={wdBankFee}
               className="font-semibold text-zinc-900"
             />
           </div>
@@ -425,10 +433,10 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
                   <span className="font-mono">Rp10.000</span>, diterima penuh.
                 </p>
                 {data.developerBreakdown && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-red-200/70">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-red-200/70">
                     <div className="rounded-xl bg-white border border-red-200/70 p-2.5">
                       <div className="text-[11px] text-zinc-500">
-                        Pendapatan Kode Unik (Terpisah)
+                        Total Historis Kode Unik (Ledger)
                       </div>
                       <div className="font-mono text-sm font-bold text-[#991B1B] mt-0.5 tabular-nums">
                         <MoneyText amount={data.developerBreakdown.uniqueCodeTotal} />
@@ -436,10 +444,18 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
                     </div>
                     <div className="rounded-xl bg-white border border-red-200/70 p-2.5">
                       <div className="text-[11px] text-zinc-500">
-                        Pendapatan 20% Biaya Admin WD (Terpisah)
+                        Total Historis 20% Biaya Admin WD (Ledger)
                       </div>
                       <div className="font-mono text-sm font-bold text-emerald-700 mt-0.5 tabular-nums">
                         <MoneyText amount={data.developerBreakdown.wdFeeShareTotal} />
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white border border-red-200/70 p-2.5">
+                      <div className="text-[11px] text-zinc-500">
+                        Total Historis Biaya Bank (Ledger)
+                      </div>
+                      <div className="font-mono text-sm font-bold text-zinc-900 mt-0.5 tabular-nums">
+                        <MoneyText amount={data.developerBreakdown.bankFeeTotal ?? 0} />
                       </div>
                     </div>
                   </div>
@@ -499,17 +515,26 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
                                 : "Rekening terdaftar")}
                           </span>
                           <span className="font-mono tabular-nums">
-                            Biaya <MoneyText amount={w.feeAmount} /> · Bersih{" "}
-                            <MoneyText amount={w.netAmount} />
+                            Admin <MoneyText amount={w.feeAmount} />
+                            {(w.bankFee ?? 0) > 0 ? (
+                              <> · Bank <MoneyText amount={w.bankFee ?? 0} /></>
+                            ) : null}{" "}
+                            · Bersih <MoneyText amount={w.netAmount} />
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-2 pt-0.5">
-                          <Badge tone={st.tone}>{st.label}</Badge>
+                          <Badge tone={st.tone}>
+                            {w.gatewayStatus && w.status === "PENDING"
+                              ? formatGatewayStatusLabel(w.gatewayStatus, "WITHDRAWAL")
+                              : st.label}
+                          </Badge>
                           <span className="text-[11px] text-zinc-500 truncate">
                             {w.rejectReason
                               ? w.rejectReason
                               : w.status === "APPROVED"
                               ? "Transfer selesai"
+                              : w.gatewayStatus === "PROCESSING"
+                              ? "Sedang dikirim via gateway"
                               : "Menunggu verifikasi"}
                           </span>
                         </div>

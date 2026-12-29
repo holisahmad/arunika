@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { RefreshCw, Trash2 } from "lucide-react";
+import { QrCode, RefreshCw, Trash2 } from "lucide-react";
 import { Card, DarkCard } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -10,6 +10,7 @@ import { CopyButton } from "@/components/ui/CopyButton";
 import { StatusBanner } from "@/components/ui/StatusBanner";
 import { BottomSheet } from "@/components/BottomSheet";
 import { DepositInvoice } from "@/lib/deposit-invoice";
+import { formatGatewayStatusLabel, formatPaymentMethodLabel } from "@/lib/ui-labels";
 import { DashboardData } from "./types";
 
 interface CompanyPaymentInfo {
@@ -20,15 +21,30 @@ interface CompanyPaymentInfo {
   qrisImageUrl: string | null;
 }
 
+interface DepositGatewayConfig {
+  qrisEnabled: boolean;
+  vaEnabled: boolean;
+  vaBanks: string[];
+  isMockMode: boolean;
+  depositBankFee: number;
+  wdBankFee: number;
+}
+
 interface DepositTabProps {
   data: DashboardData;
-  invoice: DepositInvoice | null;
+  invoice: (DepositInvoice & { bankFee?: number }) | null;
   invoiceError?: string | null;
+  gatewayConfig?: DepositGatewayConfig | null;
   companyPayment: CompanyPaymentInfo | null;
   onSubmitDeposit: (
     proofFile: File,
     method: "TRANSFER_MANUAL" | "QRIS"
   ) => Promise<boolean>;
+  onCreateGatewayDeposit?: (
+    method: "QRIS_AUTO" | "VA_AUTO",
+    bankCode?: string
+  ) => Promise<boolean>;
+  onCheckGatewayStatus?: (depositId: string) => Promise<void>;
   onRefreshStatus: () => Promise<void>;
   onOpenChat: () => void;
 }
@@ -40,14 +56,18 @@ export function DepositTab({
   data,
   invoice,
   invoiceError,
+  gatewayConfig,
   companyPayment,
   onSubmitDeposit,
+  onCreateGatewayDeposit,
+  onCheckGatewayStatus,
   onRefreshStatus,
   onOpenChat,
 }: DepositTabProps) {
-  const [depositMethod, setDepositMethod] = useState<"TRANSFER_MANUAL" | "QRIS">(
-    "TRANSFER_MANUAL"
-  );
+  const [depositMethod, setDepositMethod] = useState<
+    "TRANSFER_MANUAL" | "QRIS_AUTO" | "VA_AUTO"
+  >("TRANSFER_MANUAL");
+  const [selectedVaBank, setSelectedVaBank] = useState<string>("BCA");
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState("");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -56,6 +76,7 @@ export function DepositTab({
   const [mobileUploadOpen, setMobileUploadOpen] = useState(false);
 
   const uniqueCode = invoice?.uniqueCode ?? 0;
+  const bankFee = invoice?.bankFee ?? gatewayConfig?.depositBankFee ?? 5000;
   const totalTransfer = invoice?.totalAmount ?? 0;
   const latestDeposit = data.deposits[0] || null;
   const cycleStatus = data.activeCycle?.status || "REGISTERED_UNPAID";
@@ -63,7 +84,14 @@ export function DepositTab({
     (data.activeCycle?.currentStage ?? 0) >= 1 &&
     cycleStatus !== "RESET_AWAITING_DEPOSIT";
   const isPending = latestDeposit?.status === "PENDING";
+  const isPendingGateway =
+    isPending &&
+    (latestDeposit?.paymentMethod === "QRIS_AUTO" ||
+      latestDeposit?.paymentMethod === "VA_AUTO");
   const needsDeposit = !isCycleActive && !isPending;
+  const vaBanks = gatewayConfig?.vaBanks?.length
+    ? gatewayConfig.vaBanks
+    : ["BCA", "BNI", "BRI", "MANDIRI", "PERMATA"];
 
   useEffect(() => {
     if (!proofFile) {
@@ -94,15 +122,36 @@ export function DepositTab({
 
   async function handleRefresh() {
     setRefreshing(true);
-    await onRefreshStatus();
-    setRefreshing(false);
+    try {
+      if (isPendingGateway && latestDeposit && onCheckGatewayStatus) {
+        await onCheckGatewayStatus(latestDeposit.id);
+      } else {
+        await onRefreshStatus();
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  async function handleGenerateGateway() {
+    if (!onCreateGatewayDeposit || submitting) return;
+    setSubmitting(true);
+    try {
+      if (depositMethod === "QRIS_AUTO") {
+        await onCreateGatewayDeposit("QRIS_AUTO");
+      } else if (depositMethod === "VA_AUTO") {
+        await onCreateGatewayDeposit("VA_AUTO", selectedVaBank);
+      }
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!proofFile) return;
     setSubmitting(true);
-    const ok = await onSubmitDeposit(proofFile, depositMethod);
+    const ok = await onSubmitDeposit(proofFile, "TRANSFER_MANUAL");
     setSubmitting(false);
     if (ok) {
       setProofFile(null);
@@ -271,10 +320,16 @@ export function DepositTab({
               <span>Siklus #{latestDeposit.cycleNumber ?? 1}</span>
               <span>·</span>
               <span>
-                {latestDeposit.paymentMethod === "QRIS"
-                  ? "QRIS"
-                  : "Transfer Bank"}
+                {formatPaymentMethodLabel(latestDeposit.paymentMethod)}
               </span>
+              {latestDeposit.gatewayStatus && (
+                <>
+                  <span>·</span>
+                  <span className="font-medium text-zinc-700">
+                    {formatGatewayStatusLabel(latestDeposit.gatewayStatus, "DEPOSIT")}
+                  </span>
+                </>
+              )}
               {latestDeposit.uniqueCode ? (
                 <>
                   <span>·</span>
@@ -284,6 +339,89 @@ export function DepositTab({
                 </>
               ) : null}
             </div>
+            {isPendingGateway && latestDeposit.gatewayPayCode && (
+              <div className="p-4 rounded-xl bg-zinc-900 text-white space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold uppercase tracking-wider text-red-300">
+                    {latestDeposit.paymentMethod === "QRIS_AUTO"
+                      ? "Tagihan QRIS Otomatis"
+                      : `Virtual Account ${latestDeposit.gatewayBankCode || ""}`}
+                  </div>
+                  {latestDeposit.gatewayExpiresAt && (
+                    <div className="text-[11px] text-zinc-300 font-mono">
+                      Berlaku s.d.{" "}
+                      {new Date(latestDeposit.gatewayExpiresAt).toLocaleString("id-ID", {
+                        day: "numeric",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {latestDeposit.paymentMethod === "QRIS_AUTO" ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 text-xs text-zinc-300">
+                      <QrCode className="w-4 h-4 text-red-300 shrink-0" />
+                      <span>
+                        Selesaikan pembayaran QRIS tepat sejumlah{" "}
+                        <MoneyText
+                          amount={latestDeposit.totalAmount}
+                          className="font-bold text-white"
+                        />
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-zinc-800 font-mono text-[11px] break-all text-zinc-200">
+                      {latestDeposit.gatewayPayCode}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <CopyButton
+                        value={latestDeposit.gatewayPayCode}
+                        label="Salin Kode QRIS"
+                        variant="light"
+                      />
+                      <CopyButton
+                        value={String(latestDeposit.totalAmount)}
+                        label="Salin Nominal"
+                        variant="light"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="text-xs text-zinc-300">
+                      Nomor Virtual Account ({latestDeposit.gatewayBankCode})
+                    </div>
+                    <div className="font-mono text-2xl font-extrabold tracking-wider text-white tabular-nums">
+                      {latestDeposit.gatewayPayCode}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <CopyButton
+                        value={latestDeposit.gatewayPayCode}
+                        label="Salin Nomor VA"
+                        variant="light"
+                      />
+                      <CopyButton
+                        value={String(latestDeposit.totalAmount)}
+                        label="Salin Nominal"
+                        variant="light"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={refreshing}
+                  onClick={handleRefresh}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Cek Status Pembayaran
+                </Button>
+              </div>
+            )}
             <div className="text-xs text-zinc-700 leading-relaxed">
               {latestDeposit.status === "APPROVED"
                 ? `Deposit sebesar Rp${latestDeposit.totalAmount.toLocaleString(
@@ -404,6 +542,13 @@ export function DepositTab({
                     />
                   </div>
                   <div className="flex items-center justify-between">
+                    <span className="text-zinc-400">Biaya bank</span>
+                    <MoneyText
+                      amount={bankFee}
+                      className="font-semibold text-white"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between">
                     <span className="text-zinc-400">Kode unik</span>
                     <span className="font-mono font-semibold text-white tabular-nums">
                       {uniqueCode}
@@ -419,93 +564,150 @@ export function DepositTab({
             )}
 
             <Card padding="lg" className="space-y-4">
-              {!companyPayment ? (
-                <StatusBanner
-                  tone="warning"
-                  title="Tujuan transfer perusahaan belum dikonfigurasi"
-                  description="Admin belum menetapkan rekening bank / QRIS resmi perusahaan. Silakan hubungi Admin sebelum melakukan transfer."
-                />
-              ) : (
-                <>
-                  <div
-                    role="tablist"
-                    aria-label="Metode pembayaran deposit"
-                    className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-zinc-100"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={depositMethod === "TRANSFER_MANUAL"}
-                      onClick={() => setDepositMethod("TRANSFER_MANUAL")}
-                      className={`min-h-[44px] rounded-lg text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]/50 ${
-                        depositMethod === "TRANSFER_MANUAL"
-                          ? "bg-white text-[#991B1B] shadow-sm"
-                          : "text-zinc-600"
-                      }`}
-                    >
-                      Transfer Bank
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={depositMethod === "QRIS"}
-                      onClick={() => setDepositMethod("QRIS")}
-                      className={`min-h-[44px] rounded-lg text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]/50 ${
-                        depositMethod === "QRIS"
-                          ? "bg-white text-[#991B1B] shadow-sm"
-                          : "text-zinc-600"
-                      }`}
-                    >
-                      QRIS
-                    </button>
-                  </div>
+              <div
+                role="tablist"
+                aria-label="Metode pembayaran deposit"
+                className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-zinc-100"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={depositMethod === "TRANSFER_MANUAL"}
+                  onClick={() => setDepositMethod("TRANSFER_MANUAL")}
+                  className={`min-h-[44px] px-2 rounded-lg text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]/50 ${
+                    depositMethod === "TRANSFER_MANUAL"
+                      ? "bg-white text-[#991B1B] shadow-sm"
+                      : "text-zinc-600"
+                  }`}
+                >
+                  Transfer Manual
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={depositMethod === "QRIS_AUTO"}
+                  onClick={() => setDepositMethod("QRIS_AUTO")}
+                  className={`min-h-[44px] px-2 rounded-lg text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]/50 ${
+                    depositMethod === "QRIS_AUTO"
+                      ? "bg-white text-[#991B1B] shadow-sm"
+                      : "text-zinc-600"
+                  }`}
+                >
+                  QRIS Otomatis
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={depositMethod === "VA_AUTO"}
+                  onClick={() => setDepositMethod("VA_AUTO")}
+                  className={`min-h-[44px] px-2 rounded-lg text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]/50 ${
+                    depositMethod === "VA_AUTO"
+                      ? "bg-white text-[#991B1B] shadow-sm"
+                      : "text-zinc-600"
+                  }`}
+                >
+                  VA Otomatis
+                </button>
+              </div>
 
-                  {depositMethod === "TRANSFER_MANUAL" ? (
-                    <div className="space-y-3">
-                      <h2 className="font-heading text-lg font-bold text-zinc-900">
-                        Rekening tujuan perusahaan
-                      </h2>
-                      <div className="text-xs font-semibold text-zinc-700">
-                        {companyPayment.bankName} · {companyPayment.accountHolder}
-                      </div>
-                      <div className="font-mono text-2xl font-bold tracking-wider text-zinc-900 tabular-nums">
-                        {companyPayment.accountNumber}
-                      </div>
-                      <p className="text-xs text-zinc-500">
-                        Gunakan rekening perusahaan resmi yang tertera di atas.
-                      </p>
-                      <CopyButton
-                        value={companyPayment.accountNumber}
-                        label="Salin rekening"
-                      />
+              {depositMethod === "TRANSFER_MANUAL" && (
+                !companyPayment ? (
+                  <StatusBanner
+                    tone="warning"
+                    title="Tujuan transfer perusahaan belum dikonfigurasi"
+                    description="Admin belum menetapkan rekening bank resmi perusahaan. Silakan gunakan metode otomatis atau hubungi Admin."
+                  />
+                ) : (
+                  <div className="space-y-3">
+                    <h2 className="font-heading text-lg font-bold text-zinc-900">
+                      Rekening tujuan perusahaan
+                    </h2>
+                    <div className="text-xs font-semibold text-zinc-700">
+                      {companyPayment.bankName} · {companyPayment.accountHolder}
                     </div>
-                  ) : companyPayment.qrisImageUrl ? (
-                    <div className="flex flex-col items-center space-y-2 py-2 text-center">
-                      <div className="text-xs font-bold text-zinc-800">
-                        QRIS Statis · {companyPayment.qrisMerchant}
-                      </div>
-                      <img
-                        src={companyPayment.qrisImageUrl}
-                        alt="QRIS Perusahaan"
-                        className="w-48 h-48 object-contain rounded-xl border border-[#E5E7EB]"
-                      />
-                      <p className="text-xs text-zinc-600 max-w-xs">
-                        Scan QRIS lalu masukkan nominal secara manual tepat{" "}
-                        <MoneyText
-                          amount={totalTransfer}
-                          className="font-bold text-[#991B1B]"
-                        />
-                        .
-                      </p>
+                    <div className="font-mono text-2xl font-bold tracking-wider text-zinc-900 tabular-nums">
+                      {companyPayment.accountNumber}
                     </div>
-                  ) : (
-                    <StatusBanner
-                      tone="info"
-                      title="QRIS resmi belum tersedia"
-                      description="Admin belum mengunggah gambar QRIS resmi perusahaan. Silakan pilih tab Transfer Bank di sebelah kiri."
+                    <p className="text-xs text-zinc-500">
+                      Transfer sesuai total tagihan, lalu unggah bukti transfer agar Admin memverifikasi.
+                    </p>
+                    <CopyButton
+                      value={companyPayment.accountNumber}
+                      label="Salin rekening"
                     />
-                  )}
-                </>
+                  </div>
+                )
+              )}
+
+              {depositMethod === "QRIS_AUTO" && (
+                gatewayConfig?.qrisEnabled ? (
+                  <div className="space-y-3">
+                    <h2 className="font-heading text-lg font-bold text-zinc-900">
+                      QRIS Otomatis {gatewayConfig.isMockMode ? "(Mode Simulasi Lokal)" : ""}
+                    </h2>
+                    <p className="text-xs text-zinc-600 leading-relaxed">
+                      Tagihan QRIS dinamis dibuat dengan nominal persis termasuk biaya bank{" "}
+                      <MoneyText amount={bankFee} className="font-semibold" /> dan kode unik. Setelah dibayar, akun aktif otomatis tanpa menunggu admin.
+                    </p>
+                    <Button
+                      fullWidth
+                      loading={submitting}
+                      onClick={handleGenerateGateway}
+                      disabled={!invoice}
+                    >
+                      Buat Tagihan QRIS Otomatis
+                    </Button>
+                  </div>
+                ) : (
+                  <StatusBanner
+                    tone="info"
+                    title="QRIS otomatis belum aktif"
+                    description="Payment gateway QRIS belum dikonfigurasi di server. Silakan pilih Transfer Manual."
+                  />
+                )
+              )}
+
+              {depositMethod === "VA_AUTO" && (
+                gatewayConfig?.vaEnabled ? (
+                  <div className="space-y-3">
+                    <h2 className="font-heading text-lg font-bold text-zinc-900">
+                      Virtual Account Otomatis {gatewayConfig.isMockMode ? "(Mode Simulasi Lokal)" : ""}
+                    </h2>
+                    <p className="text-xs text-zinc-600 leading-relaxed">
+                      Pilih bank Virtual Account untuk mendapatkan nomor VA khusus dengan nominal persis. Akun aktif otomatis begitu transfer diterima.
+                    </p>
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                      {vaBanks.map((bank) => (
+                        <button
+                          key={bank}
+                          type="button"
+                          onClick={() => setSelectedVaBank(bank)}
+                          className={`min-h-[44px] px-2 rounded-xl border text-xs font-bold transition ${
+                            selectedVaBank === bank
+                              ? "border-[#DC2626] bg-red-50 text-[#991B1B]"
+                              : "border-[#E5E7EB] bg-white text-zinc-700 hover:bg-zinc-50"
+                          }`}
+                        >
+                          {bank}
+                        </button>
+                      ))}
+                    </div>
+                    <Button
+                      fullWidth
+                      loading={submitting}
+                      onClick={handleGenerateGateway}
+                      disabled={!invoice}
+                    >
+                      Buat Nomor VA {selectedVaBank}
+                    </Button>
+                  </div>
+                ) : (
+                  <StatusBanner
+                    tone="info"
+                    title="Virtual Account otomatis belum aktif"
+                    description="Payment gateway Virtual Account belum dikonfigurasi di server. Silakan pilih Transfer Manual."
+                  />
+                )
               )}
             </Card>
           </div>
@@ -517,10 +719,24 @@ export function DepositTab({
                   RINCIAN AKSI
                 </div>
                 <h2 className="font-heading text-xl font-bold text-zinc-900 mt-0.5">
-                  Unggah bukti transfer
+                  {depositMethod === "TRANSFER_MANUAL"
+                    ? "Unggah bukti transfer"
+                    : "Aktivasi otomatis"}
                 </h2>
               </div>
-              {uploadFormContent}
+              {depositMethod === "TRANSFER_MANUAL" ? (
+                uploadFormContent
+              ) : (
+                <p className="text-xs text-zinc-600 leading-relaxed">
+                  Untuk pembayaran{" "}
+                  <span className="font-semibold text-zinc-900">
+                    {depositMethod === "QRIS_AUTO"
+                      ? "QRIS Otomatis"
+                      : "Virtual Account Otomatis"}
+                  </span>
+                  , Anda tidak perlu mengunggah bukti transfer. Klik tombol buat tagihan di sebelah kiri lalu bayar sesuai nominal persis.
+                </p>
+              )}
             </Card>
 
             <Card padding="lg" className="space-y-3">

@@ -51,6 +51,15 @@ export interface DashboardData {
   developerBreakdown?: {
     uniqueCodeTotal: number;
     wdFeeShareTotal: number;
+    bankFeeTotal?: number;
+  };
+  gateway?: {
+    wdBankFee: number;
+    depositBankFee: number;
+    disbursementEnabled: boolean;
+    qrisEnabled: boolean;
+    vaEnabled: boolean;
+    isMockMode: boolean;
   };
   activeCycle: {
     cycleNumber: number;
@@ -93,9 +102,16 @@ export interface DashboardData {
   deposits: Array<{
     id: string;
     cycleNumber?: number;
+    bankFee?: number;
     uniqueCode?: number;
     totalAmount: number;
     paymentMethod?: string;
+    provider?: string | null;
+    gatewayStatus?: string | null;
+    gatewayBankCode?: string | null;
+    gatewayPayCode?: string | null;
+    gatewayExpiresAt?: string | null;
+    gatewayPaidAt?: string | null;
     status: string;
     rejectReason: string | null;
     createdAt: string;
@@ -106,9 +122,14 @@ export interface DashboardData {
     sourceType: string;
     grossAmount: number;
     feeAmount: number;
+    bankFee?: number;
     netAmount: number;
     maskedBankLabel?: string;
     status: string;
+    provider?: string | null;
+    gatewayStatus?: string | null;
+    gatewayFailureReason?: string | null;
+    gatewayCompletedAt?: string | null;
     rejectReason: string | null;
     createdAt?: string;
     reviewedAt?: string | null;

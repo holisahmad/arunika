@@ -192,6 +192,7 @@ export async function GET() {
   // ATURAN WAJIB: COMPANY_MAIN tidak boleh menerima activationFee, uniqueCode, atau rincian developerFee!
   const basePayload = {
     role,
+    currentActorId: auth.session.userId,
     totalMembers,
     approvedDepositCount: approvedDepositsAgg._count._all,
     cycleStatusBreakdown: activeStageCounts.map((s) => ({
@@ -226,7 +227,7 @@ export async function GET() {
   }
 
   // ADMIN_MEMBER & DEVELOPER
-  const [recentAuditLogs, devWallet, devWdBreakdown] =
+  const [recentAuditLogs, devWallet, devWdBreakdown, devLedgerBreakdown] =
     role === UserRole.DEVELOPER
       ? await Promise.all([
           prisma.auditLog.findMany({
@@ -243,11 +244,33 @@ export async function GET() {
             where: { sourceType: "DEVELOPER" },
             _sum: { grossAmount: true },
           }),
+          prisma.ledgerTransaction.groupBy({
+            by: ["bucket"],
+            where: {
+              userId: auth.session.userId,
+              bucket: {
+                in: ["UNIQUE_CODE_POOL", "DEVELOPER_FEE", "DEVELOPER_BANK_FEE"],
+              },
+              amount: { gt: 0 },
+            },
+            _sum: { amount: true },
+          }),
         ])
-      : [[], null, []];
+      : [[], null, [], []];
 
-  const totalUniqueCode = approvedDepositsAgg._sum.uniqueCode ?? 0;
-  const totalDeveloperIncome = totalUniqueCode + developerWdFeeIncome;
+  // Sumber kebenaran historis disamakan dengan akun Developer (/api/member/dashboard)
+  // dari ledger UNIQUE_CODE_POOL & DEVELOPER_FEE agar selalu konsisten dengan Saldo Pengembang.
+  const totalUniqueCode =
+    devLedgerBreakdown.find((r) => r.bucket === "UNIQUE_CODE_POOL")?._sum
+      .amount ?? 0;
+  const developerWdFeeLedger =
+    devLedgerBreakdown.find((r) => r.bucket === "DEVELOPER_FEE")?._sum
+      .amount ?? developerWdFeeIncome;
+  const developerBankFeeIncome =
+    devLedgerBreakdown.find((r) => r.bucket === "DEVELOPER_BANK_FEE")?._sum
+      .amount ?? 0;
+  const totalDeveloperIncome =
+    totalUniqueCode + developerWdFeeLedger + developerBankFeeIncome;
   const developerPendingWd =
     devWdBreakdown.find((r) => r.status === "PENDING")?._sum.grossAmount ?? 0;
   const developerWithdrawnTotal =
@@ -261,7 +284,8 @@ export async function GET() {
           developerMetrics: {
             totalActivationFee: approvedDepositsAgg._sum.activationFee ?? 0,
             totalUniqueCode,
-            developerWdFeeIncome,
+            developerWdFeeIncome: developerWdFeeLedger,
+            developerBankFeeIncome,
             wdDeveloperSharePercent: 100 - wdCompanySharePct,
             totalDeveloperIncome,
             developerAvailableBalance: devWallet?.developerBalance ?? 0,

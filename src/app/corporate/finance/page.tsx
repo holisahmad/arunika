@@ -51,10 +51,16 @@ interface QueueItem {
   baseAmount?: number;
   activationFee?: number;
   uniqueCode?: number;
+  requiresSecondApproval?: boolean;
+  firstCheckedById?: string | null;
+  firstCheckedAt?: string | null;
+  firstCheckedByUsername?: string | null;
+  riskSignals?: Array<{ key: string; label: string; tone: "warning" | "danger" }>;
 }
 
 interface FinancePayload {
   role: string;
+  currentActorId?: string;
   canApprove: boolean;
   period: FinancePeriod;
   periodLabel: string;
@@ -219,6 +225,12 @@ export default function CorporateFinancePage() {
     const endpoint = isDeposit
       ? `/api/deposits/${item.id}/review`
       : `/api/withdrawals/${item.id}/review`;
+    const isFirstStep = Boolean(
+      !isDeposit && item.requiresSecondApproval && !item.firstCheckedById
+    );
+    const isSecondStep = Boolean(
+      !isDeposit && item.requiresSecondApproval && item.firstCheckedById
+    );
 
     setConfirmState({
       open: true,
@@ -226,6 +238,10 @@ export default function CorporateFinancePage() {
         decision === "APPROVE"
           ? isDeposit
             ? `Setujui Deposit @${item.username}?`
+            : isFirstStep
+            ? `Periksa & Tandai WD Besar @${item.username}?`
+            : isSecondStep
+            ? `Setujui Final WD @${item.username}?`
             : `Setujui Penarikan Dana @${item.username}?`
           : isDeposit
           ? `Tolak Deposit @${item.username}?`
@@ -234,9 +250,20 @@ export default function CorporateFinancePage() {
         decision === "APPROVE"
           ? isDeposit
             ? `Nominal ${rp(item.grossAmount)}. Akun akan masuk antrean FIFO dan menerima bonus/eBook sesuai tahap.`
+            : isFirstStep
+            ? `WD sebesar ${rp(item.grossAmount)} wajib dua pemeriksa berbeda. Langkah ini baru mencatat pemeriksaan pertama; saldo belum berubah.`
+            : isSecondStep
+            ? `Pemeriksa pertama: @${item.firstCheckedByUsername || "admin"}. Pastikan nominal bersih ${rp(item.netAmount)} (${item.maskedBankLabel || "rekening terkunci"}) sudah ditransfer sebelum menyetujui final.`
             : `Nominal bersih ${rp(item.netAmount)} (${item.maskedBankLabel || "rekening terkunci"}). Pastikan transfer keluar telah diproses.`
           : `Pengajuan ${isDeposit ? "deposit" : "WD"} sebesar ${rp(item.grossAmount)} akan ditolak dengan alasan tertulis untuk member.`,
-      confirmLabel: decision === "APPROVE" ? "Ya, Setujui" : "Ya, Tolak",
+      confirmLabel:
+        decision === "APPROVE"
+          ? isFirstStep
+            ? "Ya, Periksa & Tandai"
+            : isSecondStep
+            ? "Ya, Setujui Final"
+            : "Ya, Setujui"
+          : "Ya, Tolak",
       variant: decision === "APPROVE" ? "primary" : "danger",
       requireNote: decision === "REJECT",
       noteLabel: "Alasan penolakan (wajib)",
@@ -249,11 +276,14 @@ export default function CorporateFinancePage() {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              decision,
+              action: decision === "APPROVE" ? "APPROVED" : "REJECTED",
               rejectReason: decision === "REJECT" ? note : undefined,
             }),
           });
-          const body = (await res.json().catch(() => ({}))) as { error?: string };
+          const body = (await res.json().catch(() => ({}))) as {
+            error?: string;
+            status?: string;
+          };
           if (!res.ok) {
             notify(
               normalizeUserErrorMessage(
@@ -266,7 +296,9 @@ export default function CorporateFinancePage() {
           }
           notify(
             decision === "APPROVE"
-              ? `${isDeposit ? "Deposit" : "WD"} @${item.username} (${rp(item.grossAmount)}) berhasil disetujui.`
+              ? body.status === "FIRST_CHECKED"
+                ? `Pemeriksaan pertama WD @${item.username} dicatat. Menunggu persetujuan kedua dari admin lain.`
+                : `${isDeposit ? "Deposit" : "WD"} @${item.username} (${rp(item.grossAmount)}) berhasil disetujui.`
               : `${isDeposit ? "Deposit" : "WD"} @${item.username} ditolak.`,
             "success"
           );
@@ -785,7 +817,20 @@ export default function CorporateFinancePage() {
                           {item.hasCooldownActive && (
                             <Badge tone="ditolak">Masa Tunggu Rekening 24 Jam</Badge>
                           )}
+                          {item.riskSignals?.map((sig) => (
+                            <Badge
+                              key={sig.key}
+                              tone={sig.tone === "danger" ? "ditolak" : "menunggu"}
+                            >
+                              {sig.label}
+                            </Badge>
+                          ))}
                         </div>
+                        {!isDep && item.firstCheckedById && (
+                          <div className="text-[11px] text-amber-700 font-medium mt-1">
+                            Pemeriksa 1: @{item.firstCheckedByUsername || "admin"} · Menunggu persetujuan kedua
+                          </div>
+                        )}
                         <div className="font-heading font-bold text-sm text-zinc-900 mt-1.5">
                           {item.fullName}{" "}
                           <span className="font-normal text-zinc-500">
@@ -835,21 +880,45 @@ export default function CorporateFinancePage() {
                       )}
                       {data.canApprove && item.status === "PENDING" && (
                         <>
-                          <Button
-                            size="sm"
-                            disabled={submittingId === item.id}
-                            onClick={() => handleReview(item, "APPROVE")}
-                          >
-                            Setujui
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            disabled={submittingId === item.id}
-                            onClick={() => handleReview(item, "REJECT")}
-                          >
-                            Tolak
-                          </Button>
+                          {(() => {
+                            const blockedSameChecker = Boolean(
+                              !isDep &&
+                                item.requiresSecondApproval &&
+                                item.firstCheckedById &&
+                                data.currentActorId &&
+                                item.firstCheckedById === data.currentActorId
+                            );
+                            const approveLabel =
+                              !isDep && item.requiresSecondApproval
+                                ? item.firstCheckedById
+                                  ? "Setujui Final"
+                                  : "Periksa & Tandai"
+                                : "Setujui";
+                            return (
+                              <>
+                                <Button
+                                  size="sm"
+                                  disabled={submittingId === item.id || blockedSameChecker}
+                                  onClick={() => handleReview(item, "APPROVE")}
+                                >
+                                  {approveLabel}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  disabled={submittingId === item.id}
+                                  onClick={() => handleReview(item, "REJECT")}
+                                >
+                                  Tolak
+                                </Button>
+                                {blockedSameChecker && (
+                                  <span className="text-[11px] text-amber-700">
+                                    Anda pemeriksa pertama; persetujuan final harus oleh admin lain.
+                                  </span>
+                                )}
+                              </>
+                            );
+                          })()}
                         </>
                       )}
                     </div>

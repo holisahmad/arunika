@@ -95,7 +95,7 @@ export function NetworkTab({ data, landingUrl }: NetworkTabProps) {
           Jaringan Anda
         </h1>
         <p className="text-sm text-zinc-500 mt-1">
-          Pantau lima slot dan urutan konfirmasi pada setiap tahap.
+          Pantau lima mitra dan urutan konfirmasi pada setiap tahap.
         </p>
       </div>
 
@@ -162,7 +162,7 @@ export function NetworkTab({ data, landingUrl }: NetworkTabProps) {
                 Pohon Tahap {selectedStage}
               </h2>
               <p className="text-xs text-zinc-500 mt-0.5">
-                {activeCount} slot aktif · {emptyCount} slot kosong
+                {activeCount} mitra aktif · {emptyCount} mitra kosong
               </p>
             </div>
             {isStageLocked ? (
@@ -227,8 +227,8 @@ export function NetworkTab({ data, landingUrl }: NetworkTabProps) {
           </div>
           <p className="text-xs text-zinc-300 leading-relaxed pt-3 border-t border-zinc-800">
             Menunjukkan urutan global saat pembayaran disetujui (bukan jumlah
-            antrean tersisa). Maksimal lima child per parent dan tanpa slot
-            ganda. Referral langsung tidak otomatis mengisi slot FIFO.
+            antrean tersisa). Maksimal lima child per parent dan tanpa mitra
+            ganda. Referral langsung tidak otomatis mengisi mitra FIFO.
           </p>
         </DarkCard>
       </div>
@@ -242,7 +242,7 @@ export function NetworkTab({ data, landingUrl }: NetworkTabProps) {
         {children.length === 0 ? (
           <EmptyState
             title={`Belum ada member pada Tahap ${selectedStage}`}
-            description="Slot di bawah Anda akan terisi otomatis berdasarkan urutan konfirmasi pembayaran FIFO global."
+            description="Mitra di bawah Anda akan terisi otomatis berdasarkan urutan konfirmasi pembayaran FIFO global."
             action={
               currentStage === 0 ? (
                 <Link

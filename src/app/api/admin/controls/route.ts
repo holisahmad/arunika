@@ -43,6 +43,12 @@ const controlSchema = z.discriminatedUnion("action", [
       "WD_FEE_PERCENT",
       "WD_COMPANY_SHARE_PERCENT",
       "WD_DEVELOPER_SHARE_PERCENT",
+      "DEPOSIT_BANK_FEE",
+      "WD_BANK_FEE",
+      "GATEWAY_QRIS_ENABLED",
+      "GATEWAY_VA_ENABLED",
+      "GATEWAY_DISBURSEMENT_ENABLED",
+      "GATEWAY_VA_BANKS",
     ]),
     value: z.string().min(1).max(100),
     reason: z.string().optional(),
@@ -417,6 +423,7 @@ export async function POST(request: Request) {
       res.cookies.set(SESSION_COOKIE_NAME, token, {
         httpOnly: true,
         sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
         path: "/",
         maxAge: 60 * 60 * 4,
       });

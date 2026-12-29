@@ -51,16 +51,16 @@ export const PRESENTATION_SLIDES: PresentationSlide[] = [
     id: "cara-kerja-fifo",
     number: 2,
     eyebrow: "MEKANISME KOMUNITAS",
-    title: "Cara Kerja 3 Tahap & Antrean FIFO 5 Slot",
+    title: "Cara Kerja 3 Tahap & Antrean FIFO 5 Mitra",
     summary:
-      "Setiap member yang terverifikasi masuk antrean global First-In First-Out (FIFO) dengan kapasitas 5 slot per tahap.",
+      "Setiap member yang terverifikasi masuk antrean global First-In First-Out (FIFO) dengan kapasitas 5 mitra per tahap.",
     points: [
-      "Tahap 1, Tahap 2, dan Tahap 3 masing-masing memiliki 5 slot member di bawah posisi antrean Anda.",
-      "Penempatan slot mengikuti urutan konfirmasi pembayaran FIFO global, bukan siapa yang mengajak.",
-      "Untuk naik tahap, slot 5 member harus terisi dan syarat referral langsung tiap tahap harus terpenuhi.",
+      "Tahap 1, Tahap 2, dan Tahap 3 masing-masing memiliki 5 mitra member di bawah posisi antrean Anda.",
+      "Penempatan mitra mengikuti urutan konfirmasi pembayaran FIFO global, bukan siapa yang mengajak.",
+      "Untuk naik tahap, mitra 5 member harus terisi dan syarat referral langsung tiap tahap harus terpenuhi.",
     ],
     honestNote:
-      "Referral langsung memberikan bonus referral, namun tidak otomatis masuk langsung ke slot di bawah Anda karena pohon mengikuti antrean FIFO global.",
+      "Referral langsung memberikan bonus referral, namun tidak otomatis masuk langsung ke mitra di bawah Anda karena pohon mengikuti antrean FIFO global.",
   },
   {
     id: "transparansi-biaya",
@@ -76,7 +76,7 @@ export const PRESENTATION_SLIDES: PresentationSlide[] = [
       "Penarikan dana (WD): biaya admin 10% dipotong otomatis dan ditampilkan transparan sebelum pengajuan.",
     ],
     honestNote:
-      "Estimasi pertumbuhan 7–14 hari atau potensi hingga Rp16 juta+ per siklus adalah simulasi bersyarat bila slot dan syarat referral terpenuhi, bukan janji tanggal atau nominal pasti.",
+      "Estimasi pertumbuhan 7–14 hari atau potensi hingga Rp16 juta+ per siklus adalah simulasi bersyarat bila mitra dan syarat referral terpenuhi, bukan janji tanggal atau nominal pasti.",
   },
   {
     id: "perpustakaan-ebook",
@@ -118,7 +118,7 @@ export const PRESENTATION_SLIDES: PresentationSlide[] = [
       "2. Baca 2 eBook Starter gratis (berlaku 30 hari) untuk memahami konsep dan strategi komunitas.",
       "3. Kunci rekening tujuan WD Anda di menu Profil & Rekening.",
       "4. Lakukan deposit aktivasi sesuai tagihan berkode unik, lalu unggah bukti transfer di menu Deposit.",
-      "5. Setelah disetujui Admin, pantau antrean 5-slot dan bagikan landing referral pribadi Anda.",
+      "5. Setelah disetujui Admin, pantau antrean 5-mitra dan bagikan landing referral pribadi Anda.",
     ],
   },
   {
@@ -146,9 +146,9 @@ export const OBJECTION_ANSWERS: ObjectionItem[] = [
   },
   {
     id: "perbedaan-fifo",
-    question: "Kalau saya ajak teman, apakah langsung mengisi slot di bawah saya?",
+    question: "Kalau saya ajak teman, apakah langsung mengisi mitra di bawah saya?",
     answer:
-      "Tidak selalu. Bonus referral Rp100.000 langsung masuk ke Saldo Referral Anda saat teman Anda terverifikasi, sedangkan penempatan slot di pohon mengikuti antrean FIFO global.",
+      "Tidak selalu. Bonus referral Rp100.000 langsung masuk ke Saldo Referral Anda saat teman Anda terverifikasi, sedangkan penempatan mitra di pohon mengikuti antrean FIFO global.",
   },
   {
     id: "kenapa-fee-wd",
@@ -184,7 +184,7 @@ export function buildMarketingTemplates(params: {
       id: "wa-followup",
       title: "WhatsApp Tindak Lanjut",
       channel: "WhatsApp",
-      body: `Halo, izin menindaklanjuti info ${BRAND_CONFIG.name} kemarin.\n\nApakah sudah sempat cek halaman penjelasannya atau baca 2 eBook Starter gratisnya?\n\nKalau ingin daftar dan mencoba akses starter 30 hari tanpa biaya dulu, ini tautan pendaftarannya:\n${link}\n\nJika ada bagian soal biaya aktivasi, antrean FIFO 5-slot, atau syarat tahap yang masih perlu diperjelas, saya siap bantu jelaskan apa adanya.`,
+      body: `Halo, izin menindaklanjuti info ${BRAND_CONFIG.name} kemarin.\n\nApakah sudah sempat cek halaman penjelasannya atau baca 2 eBook Starter gratisnya?\n\nKalau ingin daftar dan mencoba akses starter 30 hari tanpa biaya dulu, ini tautan pendaftarannya:\n${link}\n\nJika ada bagian soal biaya aktivasi, antrean FIFO 5-mitra, atau syarat tahap yang masih perlu diperjelas, saya siap bantu jelaskan apa adanya.`,
     },
     {
       id: "social-caption",
@@ -196,13 +196,13 @@ export function buildMarketingTemplates(params: {
       id: "offline-1min",
       title: "Naskah Presentasi Offline (1 Menit)",
       channel: "Tatap Muka / Zoom Singkat",
-      body: `"Singkatnya, ${BRAND_CONFIG.name} adalah platform perpustakaan eBook edukasi yang dipadukan dengan sistem komunitas 3 tahap berbasis antrean FIFO 5 slot.\n\nYang bikin nyaman, sebelum bayar aktivasi pun siapa saja bisa daftar gratis dan langsung membaca 2 eBook Starter selama 30 hari. Kalau cocok dan ingin lanjut, biaya aktivasi awalnya transparan (Rp500.000 + Rp50.000 + kode unik), dan setiap tahap punya syarat referral yang jelas—tidak ada janji hasil instan tanpa aktivitas.\n\nKalau tertarik melihat detail skemanya, silakan scan atau buka link referral saya di ${link}."`,
+      body: `"Singkatnya, ${BRAND_CONFIG.name} adalah platform perpustakaan eBook edukasi yang dipadukan dengan sistem komunitas 3 tahap berbasis antrean FIFO 5 mitra.\n\nYang bikin nyaman, sebelum bayar aktivasi pun siapa saja bisa daftar gratis dan langsung membaca 2 eBook Starter selama 30 hari. Kalau cocok dan ingin lanjut, biaya aktivasi awalnya transparan (Rp500.000 + Rp50.000 + kode unik), dan setiap tahap punya syarat referral yang jelas—tidak ada janji hasil instan tanpa aktivitas.\n\nKalau tertarik melihat detail skemanya, silakan scan atau buka link referral saya di ${link}."`,
     },
     {
       id: "offline-5min",
       title: "Naskah Presentasi Offline (5 Menit)",
       channel: "Presentasi Lengkap",
-      body: `1. Pembuka (1 menit): Perkenalkan ${BRAND_CONFIG.name} sebagai platform edukasi eBook digital yang terbuka soal mekanisme komunitasnya.\n2. Produk & Starter (1 menit): Jelaskan bahwa pendaftar gratis langsung mendapat 2 eBook Starter selama 30 hari, lalu kuota bertambah menjadi 20 / 30 / 50 judul di Fase 1 / 2 / 3.\n3. Cara Kerja & Biaya (1,5 menit): Terangkan antrean FIFO 5 slot per tahap, biaya aktivasi Rp500.000 + Rp50.000 + kode unik 3 digit, bonus referral Rp100.000, serta biaya admin WD 10%.\n4. Keamanan & Penegasan Jujur (1 menit): Tegaskan fitur kunci rekening, watermark eBook, dan bahwa estimasi pertumbuhan bergantung pada pertumbuhan jaringan—bukan jaminan hasil pasti.\n5. Penutup & CTA (30 detik): Arahkan audiens mendaftar gratis via ${link} untuk mencoba eBook Starter terlebih dahulu.`,
+      body: `1. Pembuka (1 menit): Perkenalkan ${BRAND_CONFIG.name} sebagai platform edukasi eBook digital yang terbuka soal mekanisme komunitasnya.\n2. Produk & Starter (1 menit): Jelaskan bahwa pendaftar gratis langsung mendapat 2 eBook Starter selama 30 hari, lalu kuota bertambah menjadi 20 / 30 / 50 judul di Fase 1 / 2 / 3.\n3. Cara Kerja & Biaya (1,5 menit): Terangkan antrean FIFO 5 mitra per tahap, biaya aktivasi Rp500.000 + Rp50.000 + kode unik 3 digit, bonus referral Rp100.000, serta biaya admin WD 10%.\n4. Keamanan & Penegasan Jujur (1 menit): Tegaskan fitur kunci rekening, watermark eBook, dan bahwa estimasi pertumbuhan bergantung pada pertumbuhan jaringan—bukan jaminan hasil pasti.\n5. Penutup & CTA (30 detik): Arahkan audiens mendaftar gratis via ${link} untuk mencoba eBook Starter terlebih dahulu.`,
     },
   ];
 }

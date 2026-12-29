@@ -80,6 +80,7 @@ enum LedgerBucket {
   COMPANY_POOL
   UNIQUE_CODE_POOL
   DEVELOPER_FEE
+  DEVELOPER_BANK_FEE
 }
 
 model User {
@@ -116,6 +117,7 @@ model User {
   deposits           Deposit[]           @relation("UserDeposits")
   reviewedDeposits   Deposit[]           @relation("DepositReviewer")
   withdrawals        Withdrawal[]        @relation("UserWithdrawals")
+  firstCheckedWithdrawals Withdrawal[]   @relation("WithdrawalFirstChecker")
   reviewedWithdrawals Withdrawal[]       @relation("WithdrawalReviewer")
   ledgerEntries      LedgerTransaction[]
   ebookAllocations   UserEbookAllocation[]
@@ -130,6 +132,7 @@ model User {
 
   @@index([role])
   @@index([city])
+  @@index([waNumber])
   @@index([referredById])
   @@index([sourceChannel])
   @@index([previewLinkId])
@@ -209,44 +212,68 @@ model Deposit {
   userId        String
   user          User          @relation("UserDeposits", fields: [userId], references: [id], onDelete: Cascade)
   cycleNumber   Int           @default(1)
-  baseAmount    Int           @default(500000)
-  activationFee Int           @default(50000)
-  uniqueCode    Int
-  totalAmount   Int
-  paymentMethod String        @default("TRANSFER_MANUAL")
-  proofImageUrl String
-  status        DepositStatus @default(PENDING)
-  rejectReason  String?
-  reviewedById  String?
-  reviewedBy    User?         @relation("DepositReviewer", fields: [reviewedById], references: [id])
-  reviewedAt    DateTime?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  baseAmount       Int           @default(500000)
+  activationFee    Int           @default(50000)
+  bankFee          Int           @default(0)
+  uniqueCode       Int
+  totalAmount      Int
+  paymentMethod    String        @default("TRANSFER_MANUAL")
+  provider         String?
+  externalId       String?       @unique
+  gatewayStatus    String?
+  gatewayBankCode  String?
+  gatewayPayCode   String?
+  gatewayExpiresAt DateTime?
+  gatewayPaidAt    DateTime?
+  gatewaySummaryJson String?
+  proofImageUrl    String        @default("")
+  proofHash        String?
+  status           DepositStatus @default(PENDING)
+  rejectReason     String?
+  reviewedById     String?
+  reviewedBy       User?         @relation("DepositReviewer", fields: [reviewedById], references: [id])
+  reviewedAt       DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
   @@index([status, createdAt])
   @@index([userId, createdAt])
+  @@index([proofHash])
+  @@index([gatewayStatus])
 }
 
 model Withdrawal {
-  id               String           @id @default(cuid())
-  userId           String
-  user             User             @relation("UserWithdrawals", fields: [userId], references: [id], onDelete: Cascade)
-  sourceType       WithdrawalSource
-  grossAmount      Int
-  feePercent       Int              @default(10)
-  feeAmount        Int
-  netAmount        Int
-  bankSnapshotJson String
-  status           WithdrawalStatus @default(PENDING)
-  rejectReason     String?
-  reviewedById     String?
-  reviewedBy       User?            @relation("WithdrawalReviewer", fields: [reviewedById], references: [id])
-  reviewedAt       DateTime?
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  id                   String           @id @default(cuid())
+  userId               String
+  user                 User             @relation("UserWithdrawals", fields: [userId], references: [id], onDelete: Cascade)
+  sourceType           WithdrawalSource
+  grossAmount          Int
+  feePercent           Int              @default(10)
+  feeAmount            Int
+  bankFee              Int              @default(0)
+  netAmount            Int
+  bankSnapshotJson     String
+  status               WithdrawalStatus @default(PENDING)
+  provider             String?
+  externalId           String?          @unique
+  gatewayStatus        String?
+  gatewayCompletedAt   DateTime?
+  gatewayFailureReason String?
+  gatewaySummaryJson   String?
+  rejectReason         String?
+  firstCheckedById     String?
+  firstCheckedBy       User?            @relation("WithdrawalFirstChecker", fields: [firstCheckedById], references: [id])
+  firstCheckedAt       DateTime?
+  firstCheckNote       String?
+  reviewedById         String?
+  reviewedBy           User?            @relation("WithdrawalReviewer", fields: [reviewedById], references: [id])
+  reviewedAt           DateTime?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
 
   @@index([status, createdAt])
   @@index([userId, createdAt])
+  @@index([gatewayStatus])
 }
 
 model LedgerTransaction {

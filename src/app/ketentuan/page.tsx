@@ -31,10 +31,10 @@ export default function KetentuanPage() {
               1. Sistem Antrean FIFO &amp; Simulasi Bersyarat
             </h2>
             <p>
-              Penempatan slot pada pohon jaringan 5-simpul mengikuti urutan
+              Penempatan mitra pada pohon jaringan 5-simpul mengikuti urutan
               waktu konfirmasi pembayaran (FIFO global). Nominal pada Tahap 1,
               Tahap 2, dan Tahap 3 adalah simulasi bersyarat yang bergantung
-              pada keterisian 5 slot dan pemenuhan syarat referral langsung di
+              pada keterisian 5 mitra dan pemenuhan syarat referral langsung di
               masing-masing tahap, bukan pendapatan yang dijamin.
             </p>
           </section>

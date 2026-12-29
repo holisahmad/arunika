@@ -8,6 +8,12 @@ import { getServerSession, isModuleFrozen } from "@/lib/auth";
 import { calculateDepositBreakdown } from "@/lib/matrix-math";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sanitizeAndCompressToWebp } from "@/lib/file-security";
+import { computeProofSha256 } from "@/lib/anti-fraud";
+import { getGatewayRuntimeConfig } from "@/lib/payment-gateway";
+import {
+  getDepositRiskSignals,
+  loadQueueRiskContext,
+} from "@/lib/anti-fraud-server";
 import {
   clearReservedDepositInvoice,
   getReservedDepositInvoice,
@@ -45,10 +51,19 @@ export async function GET() {
       cycleNumber: true,
       baseAmount: true,
       activationFee: true,
+      bankFee: true,
       uniqueCode: true,
       totalAmount: true,
       paymentMethod: true,
+      provider: true,
+      externalId: true,
+      gatewayStatus: true,
+      gatewayBankCode: true,
+      gatewayPayCode: true,
+      gatewayExpiresAt: true,
+      gatewayPaidAt: true,
       proofImageUrl: isAdmin,
+      proofHash: isAdmin,
       status: true,
       rejectReason: true,
       createdAt: true,
@@ -57,7 +72,24 @@ export async function GET() {
     },
   });
 
-  return NextResponse.json({ deposits });
+  if (!isAdmin) {
+    return NextResponse.json({ deposits });
+  }
+
+  const riskCtx = await loadQueueRiskContext({
+    userIds: deposits.map((d) => d.userId),
+    depositIdsWithHash: deposits.map((d) => ({
+      id: d.id,
+      proofHash: d.proofHash ?? null,
+    })),
+  });
+
+  const enriched = deposits.map(({ proofHash: _ph, ...d }) => ({
+    ...d,
+    riskSignals: getDepositRiskSignals(riskCtx, d.id, d.userId),
+  }));
+
+  return NextResponse.json({ deposits: enriched });
 }
 
 export async function POST(request: Request) {
@@ -139,10 +171,15 @@ export async function POST(request: Request) {
       );
     }
 
-    const breakdown = calculateDepositBreakdown(uniqueCodeRaw);
+    const gatewayCfg = await getGatewayRuntimeConfig();
+    const breakdown = calculateDepositBreakdown(
+      uniqueCodeRaw,
+      gatewayCfg.depositBankFee
+    );
 
     // Validasi magic bytes + metadata + kompresi aman ke WebP sebelum transaksi
     const inputBuf = Buffer.from(await file.arrayBuffer());
+    const proofHash = computeProofSha256(inputBuf);
     let webpBuf: Buffer;
     try {
       webpBuf = await sanitizeAndCompressToWebp(inputBuf);
@@ -179,7 +216,7 @@ export async function POST(request: Request) {
         throw new Error("Akun tidak ditemukan.");
       }
 
-      const [latestCycle, pendingExists] = await Promise.all([
+      const [latestCycle, pendingExists, sameProof] = await Promise.all([
         tx.matrixCycle.findFirst({
           where: { userId: session.userId },
           orderBy: { cycleNumber: "desc" },
@@ -189,7 +226,21 @@ export async function POST(request: Request) {
           where: { userId: session.userId, status: "PENDING" },
           select: { id: true },
         }),
+        tx.deposit.findFirst({
+          where: { proofHash },
+          orderBy: { createdAt: "desc" },
+          select: { id: true, userId: true, status: true },
+        }),
       ]);
+
+      if (
+        sameProof &&
+        (sameProof.status !== "REJECTED" || sameProof.userId !== session.userId)
+      ) {
+        throw new Error(
+          "Bukti transfer ini sudah pernah digunakan pada pengajuan lain. Gunakan bukti transfer asli untuk tagihan Anda saat ini."
+        );
+      }
 
       const eligibility = isDepositEligible({
         role: user.role,
@@ -215,10 +266,14 @@ export async function POST(request: Request) {
           cycleNumber,
           baseAmount: breakdown.baseAmount,
           activationFee: breakdown.activationFee,
+          bankFee: breakdown.bankFee,
           uniqueCode: breakdown.uniqueCode,
           totalAmount: breakdown.totalAmount,
           paymentMethod,
+          provider: "manual",
+          gatewayStatus: "MANUAL",
           proofImageUrl: `/api/deposits/proof/${fileName}`,
+          proofHash,
         },
         select: {
           id: true,
@@ -248,7 +303,9 @@ export async function POST(request: Request) {
     const msg =
       err instanceof Error ? err.message : "Gagal memproses pengajuan deposit.";
     const status =
-      msg.includes("menunggu verifikasi") || msg.includes("sudah aktif")
+      msg.includes("menunggu verifikasi") ||
+      msg.includes("sudah aktif") ||
+      msg.includes("sudah pernah digunakan")
         ? 409
         : 400;
     return NextResponse.json({ error: msg }, { status });

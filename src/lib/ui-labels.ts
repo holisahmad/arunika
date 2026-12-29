@@ -67,12 +67,33 @@ export function formatWithdrawalSourceLabel(source?: string | null): string {
 }
 
 export const PAYMENT_METHOD_LABELS: Record<string, string> = {
-  TRANSFER_MANUAL: "Transfer Bank",
-  QRIS: "QRIS",
+  TRANSFER_MANUAL: "Transfer Bank Manual",
+  QRIS: "QRIS Manual",
+  QRIS_AUTO: "QRIS Otomatis",
+  VA_AUTO: "Virtual Account Otomatis",
 };
 
 export function formatPaymentMethodLabel(method?: string | null): string {
-  return (method && PAYMENT_METHOD_LABELS[method]) || "Transfer Bank";
+  return (method && PAYMENT_METHOD_LABELS[method]) || "Transfer Bank Manual";
+}
+
+export function formatGatewayStatusLabel(
+  status?: string | null,
+  kind: "DEPOSIT" | "WITHDRAWAL" = "DEPOSIT"
+): string {
+  if (!status) return kind === "DEPOSIT" ? "Manual" : "Manual";
+  const map: Record<string, string> = {
+    PENDING: "Menunggu pembayaran",
+    PAID: "Terbayar otomatis",
+    EXPIRED: "Kedaluwarsa",
+    FAILED: kind === "WITHDRAWAL" ? "Gagal (Saldo dikembalikan)" : "Gagal",
+    PROCESSING: "Diproses gateway",
+    COMPLETED: "Berhasil dikirim",
+    WAITING_MAKER_CHECKER: "Menunggu pemeriksaan nominal besar",
+    WAITING_GATEWAY: "Menunggu gateway",
+    MANUAL: "Proses manual admin",
+  };
+  return map[status] || "Status gateway";
 }
 
 export const LEDGER_BUCKET_LABELS: Record<string, string> = {
@@ -84,6 +105,7 @@ export const LEDGER_BUCKET_LABELS: Record<string, string> = {
   COMPANY_POOL: "Dana Perusahaan",
   UNIQUE_CODE_POOL: "Kode Unik",
   DEVELOPER_FEE: "Biaya Pengembang",
+  DEVELOPER_BANK_FEE: "Biaya Bank (Pengembang)",
 };
 
 export function formatLedgerBucketLabel(bucket?: string | null): string {
@@ -136,6 +158,12 @@ export const SYSTEM_CONTROL_LABELS: Record<string, string> = {
   WD_FEE_PERCENT: "Biaya Admin WD (%)",
   WD_COMPANY_SHARE_PERCENT: "Porsi Perusahaan (%)",
   WD_DEVELOPER_SHARE_PERCENT: "Porsi Pengembang (%)",
+  DEPOSIT_BANK_FEE: "Biaya Bank Deposit (Rp)",
+  WD_BANK_FEE: "Biaya Bank WD (Rp)",
+  GATEWAY_QRIS_ENABLED: "QRIS Otomatis",
+  GATEWAY_VA_ENABLED: "Virtual Account Otomatis",
+  GATEWAY_DISBURSEMENT_ENABLED: "Disbursement WD Otomatis",
+  GATEWAY_VA_BANKS: "Daftar Bank VA Otomatis",
 };
 
 export function formatSystemControlLabel(key?: string | null): string {

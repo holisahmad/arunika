@@ -47,6 +47,14 @@ function MemberDashboardInner() {
   const [depositInvoice, setDepositInvoice] = useState<DepositInvoice | null>(
     null
   );
+  const [gatewayConfig, setGatewayConfig] = useState<{
+    qrisEnabled: boolean;
+    vaEnabled: boolean;
+    vaBanks: string[];
+    isMockMode: boolean;
+    depositBankFee: number;
+    wdBankFee: number;
+  } | null>(null);
   const [invoiceError, setInvoiceError] = useState<string | null>(null);
   const [companyPayment, setCompanyPayment] = useState<{
     bankName: string;
@@ -144,6 +152,9 @@ function MemberDashboardInner() {
       } else {
         const iJson = await invRes.json().catch(() => null);
         setDepositInvoice(iJson?.invoice || null);
+        if (iJson?.gateway) {
+          setGatewayConfig(iJson.gateway);
+        }
       }
     } catch {
       setCompanyPayment(null);
@@ -213,6 +224,52 @@ function MemberDashboardInner() {
     setDepositInvoice(null);
     await loadDashboard();
     return true;
+  }
+
+  async function handleCreateGatewayDeposit(
+    method: "QRIS_AUTO" | "VA_AUTO",
+    bankCode?: string
+  ): Promise<boolean> {
+    setErr("");
+    setMsg("");
+    const res = await fetch("/api/deposits/gateway", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        method,
+        bankCode,
+        uniqueCode: depositInvoice?.uniqueCode,
+      }),
+    });
+    const d = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      setErr(
+        normalizeUserErrorMessage(
+          d.error,
+          "Gagal membuat tagihan pembayaran otomatis. Silakan coba lagi atau pilih Transfer Manual."
+        )
+      );
+      return false;
+    }
+    setMsg(
+      method === "QRIS_AUTO"
+        ? "Tagihan QRIS Otomatis berhasil dibuat. Selesaikan pembayaran sesuai nominal persis."
+        : "Nomor Virtual Account Otomatis berhasil dibuat. Selesaikan transfer sesuai nominal persis."
+    );
+    setDepositInvoice(null);
+    await loadDashboard();
+    return true;
+  }
+
+  async function handleCheckGatewayStatus(depositId: string): Promise<void> {
+    const res = await fetch(`/api/deposits/${depositId}/status`);
+    if (res.ok) {
+      const d = (await res.json().catch(() => ({}))) as { status?: string };
+      if (d.status === "APPROVED") {
+        setMsg("Pembayaran berhasil terkonfirmasi otomatis! Siklus Anda kini aktif.");
+      }
+    }
+    await loadDashboard();
   }
 
   async function handleSubmitWd(
@@ -465,8 +522,11 @@ function MemberDashboardInner() {
             data={data}
             invoice={depositInvoice}
             invoiceError={invoiceError}
+            gatewayConfig={gatewayConfig}
             companyPayment={companyPayment}
             onSubmitDeposit={handleSubmitDeposit}
+            onCreateGatewayDeposit={handleCreateGatewayDeposit}
+            onCheckGatewayStatus={handleCheckGatewayStatus}
             onRefreshStatus={async () => {
               await loadDashboard();
               await loadDepositResources();

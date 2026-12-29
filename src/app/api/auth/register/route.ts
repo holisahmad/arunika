@@ -104,10 +104,16 @@ export async function POST(request: Request) {
     const username = parsed.data.username;
     const email = parsed.data.email;
 
-    const existing = await prisma.user.findFirst({
-      where: { OR: [{ username }, { email }] },
-      select: { id: true, username: true, email: true },
-    });
+    const [existing, existingWa] = await Promise.all([
+      prisma.user.findFirst({
+        where: { OR: [{ username }, { email }] },
+        select: { id: true, username: true, email: true },
+      }),
+      prisma.user.findFirst({
+        where: { waNumber: waCheck.normalized },
+        select: { id: true },
+      }),
+    ]);
     if (existing) {
       return NextResponse.json(
         {
@@ -115,6 +121,15 @@ export async function POST(request: Request) {
             existing.username === username
               ? "Username sudah digunakan."
               : "Email sudah terdaftar.",
+        },
+        { status: 409 }
+      );
+    }
+    if (existingWa) {
+      return NextResponse.json(
+        {
+          error:
+            "Nomor WhatsApp sudah terdaftar di akun lain. Hubungi Admin bila Anda merasa ini nomor Anda sendiri.",
         },
         { status: 409 }
       );

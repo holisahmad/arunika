@@ -52,6 +52,45 @@ export function validateSettingUpdate(
     return { ok: true, normalized: trimmed };
   }
 
+  if (key === "DEPOSIT_BANK_FEE" || key === "WD_BANK_FEE") {
+    const num = Number(trimmed);
+    if (!Number.isInteger(num) || num < 0 || num > 50_000) {
+      return {
+        ok: false,
+        error: "Biaya bank harus bilangan bulat antara Rp0 sampai Rp50.000.",
+      };
+    }
+    return { ok: true, normalized: String(num) };
+  }
+
+  if (
+    key === "GATEWAY_QRIS_ENABLED" ||
+    key === "GATEWAY_VA_ENABLED" ||
+    key === "GATEWAY_DISBURSEMENT_ENABLED"
+  ) {
+    if (trimmed !== "true" && trimmed !== "false") {
+      return {
+        ok: false,
+        error: "Status metode gateway harus aktif atau nonaktif.",
+      };
+    }
+    return { ok: true, normalized: trimmed };
+  }
+
+  if (key === "GATEWAY_VA_BANKS") {
+    const banks = trimmed
+      .split(",")
+      .map((b) => b.trim().toUpperCase())
+      .filter((b) => /^[A-Z0-9_]{2,20}$/.test(b));
+    if (banks.length === 0) {
+      return {
+        ok: false,
+        error: "Daftar bank VA harus berisi minimal satu kode bank valid (mis. BCA,BNI,BRI,MANDIRI,PERMATA).",
+      };
+    }
+    return { ok: true, normalized: [...new Set(banks)].join(",") };
+  }
+
   return { ok: false, error: "Kunci pengaturan tidak dikenali." };
 }
 

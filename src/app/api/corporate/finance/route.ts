@@ -14,6 +14,12 @@ import {
   isLargeFinanceAmount,
   resolveFinancePeriodRange,
 } from "@/lib/finance-helpers";
+import { RiskSignalBadge, requiresMakerChecker } from "@/lib/anti-fraud";
+import {
+  getDepositRiskSignals,
+  getWithdrawalRiskSignals,
+  loadQueueRiskContext,
+} from "@/lib/anti-fraud-server";
 
 export async function GET(request: Request) {
   const auth = await requireRole([
@@ -72,6 +78,7 @@ export async function GET(request: Request) {
         totalAmount: true,
         baseAmount: true,
         activationFee: true,
+        bankFee: true,
         uniqueCode: true,
       },
       _count: { _all: true },
@@ -82,6 +89,7 @@ export async function GET(request: Request) {
       _sum: {
         grossAmount: true,
         feeAmount: true,
+        bankFee: true,
         netAmount: true,
       },
       _count: { _all: true },
@@ -132,10 +140,14 @@ export async function GET(request: Request) {
         cycleNumber: true,
         baseAmount: true,
         activationFee: true,
+        bankFee: true,
         uniqueCode: true,
         totalAmount: true,
         paymentMethod: true,
+        provider: true,
+        gatewayStatus: true,
         proofImageUrl: canApprove,
+        proofHash: canApprove,
         status: true,
         rejectReason: true,
         createdAt: true,
@@ -174,10 +186,16 @@ export async function GET(request: Request) {
         grossAmount: true,
         feePercent: true,
         feeAmount: true,
+        bankFee: true,
         netAmount: true,
         bankSnapshotJson: true,
         status: true,
+        provider: true,
+        gatewayStatus: true,
         rejectReason: true,
+        firstCheckedById: true,
+        firstCheckedAt: true,
+        firstCheckedBy: { select: { username: true } },
         createdAt: true,
         reviewedAt: true,
         user: {
@@ -186,6 +204,7 @@ export async function GET(request: Request) {
             username: true,
             fullName: true,
             city: true,
+            createdAt: true,
             bankAccount: {
               select: { wdCooldownUntil: true },
             },
@@ -244,6 +263,7 @@ export async function GET(request: Request) {
     "DEVELOPER_BALANCE",
     "UNIQUE_CODE_POOL",
     "DEVELOPER_FEE",
+    "DEVELOPER_BANK_FEE",
   ]);
   const ledgerNetSumTotal = ledgerGroup
     .filter((l) => walletBuckets.has(l.bucket))
@@ -253,9 +273,11 @@ export async function GET(request: Request) {
     depositApprovedTotal: depApproved?._sum.totalAmount ?? 0,
     depositBaseTotal: depApproved?._sum.baseAmount ?? 0,
     depositActivationTotal: depApproved?._sum.activationFee ?? 0,
+    depositBankFeeTotal: depApproved?._sum.bankFee ?? 0,
     depositUniqueCodeTotal: depApproved?._sum.uniqueCode ?? 0,
     wdApprovedGross: wdApproved?._sum.grossAmount ?? 0,
     wdApprovedFee: wdApproved?._sum.feeAmount ?? 0,
+    wdApprovedBankFee: wdApproved?._sum.bankFee ?? 0,
     wdApprovedNet: wdApproved?._sum.netAmount ?? 0,
     wdCompanySharePct,
     walletSumTotal,
@@ -276,8 +298,11 @@ export async function GET(request: Request) {
     fullName: string;
     city: string;
     sourceOrMethod: string;
+    provider?: string | null;
+    gatewayStatus?: string | null;
     grossAmount: number;
     feeAmount: number;
+    bankFee?: number;
     netAmount: number;
     maskedBankLabel?: string;
     proofImageUrl?: string | null;
@@ -289,7 +314,25 @@ export async function GET(request: Request) {
     baseAmount?: number;
     activationFee?: number;
     uniqueCode?: number;
+    requiresSecondApproval?: boolean;
+    firstCheckedById?: string | null;
+    firstCheckedAt?: string | null;
+    firstCheckedByUsername?: string | null;
+    riskSignals?: RiskSignalBadge[];
   }> = [];
+
+  const riskCtx = canApprove
+    ? await loadQueueRiskContext({
+        userIds: [
+          ...periodDeposits.map((d) => d.user.id),
+          ...periodWithdrawals.map((w) => w.user.id),
+        ],
+        depositIdsWithHash: periodDeposits.map((d) => ({
+          id: d.id,
+          proofHash: d.proofHash ?? null,
+        })),
+      })
+    : null;
 
   if (kindFilter === "ALL" || kindFilter === "DEPOSIT") {
     for (const d of periodDeposits) {
@@ -315,8 +358,11 @@ export async function GET(request: Request) {
         fullName: d.user.fullName,
         city: d.user.city,
         sourceOrMethod: d.paymentMethod,
+        provider: d.provider,
+        gatewayStatus: d.gatewayStatus,
         grossAmount: shownGross,
         feeAmount: 0,
+        bankFee: isCompanyMain ? 0 : d.bankFee,
         netAmount: shownGross,
         proofImageUrl: canApprove ? d.proofImageUrl : null,
         ageBucket: age.bucket,
@@ -324,6 +370,9 @@ export async function GET(request: Request) {
         isStale: d.status === "PENDING" && age.isStale,
         isLargeAmount: isLargeFinanceAmount("DEPOSIT", d.totalAmount),
         hasCooldownActive: false,
+        ...(riskCtx
+          ? { riskSignals: getDepositRiskSignals(riskCtx, d.id, d.user.id) }
+          : {}),
         ...(isDeveloper
           ? {
               baseAmount: d.baseAmount,
@@ -358,8 +407,11 @@ export async function GET(request: Request) {
         fullName: w.user.fullName,
         city: w.user.city,
         sourceOrMethod: w.sourceType,
+        provider: w.provider,
+        gatewayStatus: w.gatewayStatus,
         grossAmount: w.grossAmount,
         feeAmount: w.feeAmount,
+        bankFee: w.bankFee,
         netAmount: w.netAmount,
         maskedBankLabel: maskBankSnapshot(w.bankSnapshotJson),
         ageBucket: age.bucket,
@@ -367,6 +419,20 @@ export async function GET(request: Request) {
         isStale: w.status === "PENDING" && age.isStale,
         isLargeAmount: isLargeFinanceAmount("WITHDRAWAL", w.grossAmount),
         hasCooldownActive: isBankCooldownActive(w.user.bankAccount?.wdCooldownUntil),
+        requiresSecondApproval: requiresMakerChecker(w.grossAmount),
+        firstCheckedById: w.firstCheckedById ?? null,
+        firstCheckedAt: w.firstCheckedAt ? w.firstCheckedAt.toISOString() : null,
+        firstCheckedByUsername: w.firstCheckedBy?.username ?? null,
+        ...(riskCtx
+          ? {
+              riskSignals: getWithdrawalRiskSignals(riskCtx, {
+                userId: w.user.id,
+                grossAmount: w.grossAmount,
+                userCreatedAt: w.user.createdAt,
+                status: w.status,
+              }),
+            }
+          : {}),
       });
     }
   }
@@ -508,6 +574,7 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     role,
+    currentActorId: auth.session.userId,
     canApprove,
     period,
     periodLabel,
@@ -534,7 +601,9 @@ export async function GET(request: Request) {
         ? {
             depositApprovedTotal: depApproved?._sum.totalAmount ?? 0,
             depositActivationTotal: depApproved?._sum.activationFee ?? 0,
+            depositBankFeeTotal: depApproved?._sum.bankFee ?? 0,
             depositUniqueCodeTotal: depApproved?._sum.uniqueCode ?? 0,
+            wdApprovedBankFee: wdApproved?._sum.bankFee ?? 0,
             developerWdFeeShare: rec.developerWdFeeShare,
             developerWalletBalance: walletAgg._sum.developerBalance ?? 0,
           }

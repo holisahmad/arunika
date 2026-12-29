@@ -121,6 +121,23 @@ export async function PATCH(request: Request) {
           { status: 400 }
         );
       }
+
+      const existingWa = await prisma.user.findFirst({
+        where: {
+          waNumber: waCheck.normalized,
+          id: { not: user.id },
+        },
+        select: { id: true },
+      });
+      if (existingWa) {
+        return NextResponse.json(
+          {
+            error:
+              "Nomor WhatsApp sudah terdaftar di akun lain. Hubungi Admin bila Anda merasa ini nomor Anda sendiri.",
+          },
+          { status: 409 }
+        );
+      }
     }
 
     await prisma.user.update({

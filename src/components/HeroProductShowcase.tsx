@@ -119,10 +119,10 @@ export function HeroProductShowcase({ starters }: HeroProductShowcaseProps) {
         <div className="flex items-center justify-between gap-2 mb-3">
           <div>
             <div className="text-[10px] font-bold uppercase tracking-wider text-[#991B1B]">
-              JARINGAN 5 SLOT / FIFO
+              JARINGAN 5 MITRA / FIFO
             </div>
             <div className="font-heading font-bold text-sm text-zinc-900">
-              3 dari 5 slot terisi
+              3 dari 5 mitra terisi
             </div>
           </div>
           <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">

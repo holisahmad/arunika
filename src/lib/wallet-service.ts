@@ -8,17 +8,28 @@ import { prisma } from "./prisma";
 import {
   MATRIX_CONSTANTS,
   calculateWithdrawalBreakdown,
+  shouldCreditDeveloperBankFee,
 } from "./matrix-math";
 import {
   BANK_UNLOCK_COOLDOWN_HOURS,
   formatCooldownEndId,
   isBankCooldownActive,
 } from "./admin-assistance";
+import {
+  evaluateWithdrawalApprovalStep,
+  normalizeBankAccountDigits,
+} from "./anti-fraud";
 
 export async function requestWithdrawal(
   userId: string,
   sourceType: WithdrawalSource,
-  grossAmount: number
+  grossAmount: number,
+  options?: {
+    bankFee?: number;
+    provider?: string;
+    externalId?: string;
+    gatewayStatus?: string;
+  }
 ) {
   return prisma.$transaction(async (tx) => {
     const freezeSettings = await tx.systemSetting.findMany({
@@ -198,7 +209,20 @@ export async function requestWithdrawal(
       sourceType === WithdrawalSource.DEVELOPER
         ? 0
         : MATRIX_CONSTANTS.WD_FEE_PERCENT;
-    const breakdown = calculateWithdrawalBreakdown(grossAmount, feePct);
+    const bankFee = options?.bankFee ?? 0;
+    const breakdown = calculateWithdrawalBreakdown(
+      grossAmount,
+      feePct,
+      80,
+      bankFee
+    );
+    if (breakdown.netAmount <= 0) {
+      throw new Error(
+        `Nominal penarikan harus lebih besar dari total biaya admin + biaya bank (Rp ${(
+          breakdown.feeAmount + breakdown.bankFee
+        ).toLocaleString("id-ID")}).`
+      );
+    }
 
     // Hold saldo secara atomik
     await tx.wallet.update({
@@ -220,7 +244,13 @@ export async function requestWithdrawal(
         grossAmount: breakdown.grossAmount,
         feePercent: breakdown.feePercent,
         feeAmount: breakdown.feeAmount,
+        bankFee: breakdown.bankFee,
         netAmount: breakdown.netAmount,
+        ...(options?.provider ? { provider: options.provider } : {}),
+        ...(options?.externalId ? { externalId: options.externalId } : {}),
+        ...(options?.gatewayStatus
+          ? { gatewayStatus: options.gatewayStatus }
+          : {}),
         bankSnapshotJson: JSON.stringify({
           bankName: user.bankAccount.bankName,
           accountNumber: user.bankAccount.accountNumber,
@@ -258,7 +288,8 @@ export async function reviewWithdrawal(
   withdrawalId: string,
   reviewerId: string,
   action: "APPROVED" | "REJECTED",
-  rejectReason?: string
+  rejectReason?: string,
+  checkNote?: string
 ) {
   return prisma.$transaction(async (tx) => {
     const rows = await tx.$queryRaw<
@@ -268,10 +299,12 @@ export async function reviewWithdrawal(
         sourceType: WithdrawalSource;
         grossAmount: number;
         feeAmount: number;
+        bankFee: number;
         status: WithdrawalStatus;
+        firstCheckedById: string | null;
       }>
     >`
-      SELECT id, "userId", "sourceType", "grossAmount", "feeAmount", status
+      SELECT id, "userId", "sourceType", "grossAmount", "feeAmount", "bankFee", status, "firstCheckedById"
       FROM "Withdrawal"
       WHERE id = ${withdrawalId}
       FOR UPDATE
@@ -331,7 +364,29 @@ export async function reviewWithdrawal(
         },
       });
 
-      return { status: "REJECTED" };
+      return { status: "REJECTED" as const };
+    }
+
+    const decision = evaluateWithdrawalApprovalStep({
+      grossAmount: wd.grossAmount,
+      ownerId: wd.userId,
+      actorId: reviewerId,
+      firstCheckedById: wd.firstCheckedById,
+    });
+    if (!decision.ok) {
+      throw new Error(decision.error);
+    }
+
+    if (decision.step === "FIRST_CHECK") {
+      await tx.withdrawal.update({
+        where: { id: wd.id },
+        data: {
+          firstCheckedById: reviewerId,
+          firstCheckedAt: new Date(),
+          firstCheckNote: checkNote?.trim() || null,
+        },
+      });
+      return { status: "FIRST_CHECKED" as const };
     }
 
     await tx.withdrawal.update({
@@ -420,7 +475,246 @@ export async function reviewWithdrawal(
       }
     }
 
-    return { status: "APPROVED" };
+    if (wd.bankFee > 0 && shouldCreditDeveloperBankFee(wd.sourceType)) {
+      const devUser = await tx.user.findFirst({
+        where: { role: UserRole.DEVELOPER },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      });
+      if (devUser) {
+        await tx.wallet.upsert({
+          where: { userId: devUser.id },
+          create: { userId: devUser.id, developerBalance: wd.bankFee },
+          update: { developerBalance: { increment: wd.bankFee } },
+        });
+        await tx.ledgerTransaction.create({
+          data: {
+            userId: devUser.id,
+            type: "WD_BANK_FEE",
+            bucket: LedgerBucket.DEVELOPER_BANK_FEE,
+            amount: wd.bankFee,
+            referenceId: wd.id,
+            description: `Biaya bank penarikan dana (${wd.id})`,
+          },
+        });
+      }
+    }
+
+    return { status: "APPROVED" as const };
+  });
+}
+
+/**
+ * Menyelesaikan WD otomatis saat webhook gateway menyatakan disbursement berhasil (idempoten).
+ */
+export async function finalizeGatewayWithdrawalSuccess(
+  idOrExternalId: string,
+  summary?: Record<string, unknown>
+) {
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<
+      Array<{
+        id: string;
+        userId: string;
+        sourceType: WithdrawalSource;
+        grossAmount: number;
+        feeAmount: number;
+        bankFee: number;
+        status: WithdrawalStatus;
+      }>
+    >`
+      SELECT id, "userId", "sourceType", "grossAmount", "feeAmount", "bankFee", status
+      FROM "Withdrawal"
+      WHERE id = ${idOrExternalId} OR "externalId" = ${idOrExternalId}
+      FOR UPDATE
+    `;
+
+    const wd = rows[0];
+    if (!wd) throw new Error("Pengajuan WD tidak ditemukan.");
+    if (wd.status !== WithdrawalStatus.PENDING) {
+      return { alreadyProcessed: true, status: wd.status };
+    }
+
+    await tx.withdrawal.update({
+      where: { id: wd.id },
+      data: {
+        status: WithdrawalStatus.APPROVED,
+        gatewayStatus: "COMPLETED",
+        gatewayCompletedAt: new Date(),
+        reviewedAt: new Date(),
+        ...(summary ? { gatewaySummaryJson: JSON.stringify(summary) } : {}),
+      },
+    });
+
+    await tx.wallet.update({
+      where: { userId: wd.userId },
+      data: { totalWithdrawn: { increment: wd.grossAmount } },
+    });
+
+    if (wd.feeAmount > 0) {
+      const shareSetting = await tx.systemSetting.findUnique({
+        where: { key: "WD_COMPANY_SHARE_PERCENT" },
+      });
+      const companyPct = Number(shareSetting?.value ?? 80);
+      const safeCompanyPct =
+        Number.isFinite(companyPct) && companyPct >= 0 && companyPct <= 100
+          ? companyPct
+          : 80;
+      const companyShare = Math.round((wd.feeAmount * safeCompanyPct) / 100);
+      const devShare = wd.feeAmount - companyShare;
+
+      const [companyUser, devUser] = await Promise.all([
+        tx.user.findFirst({
+          where: { role: UserRole.COMPANY_MAIN },
+          orderBy: { createdAt: "asc" },
+          select: { id: true },
+        }),
+        tx.user.findFirst({
+          where: { role: UserRole.DEVELOPER },
+          orderBy: { createdAt: "asc" },
+          select: { id: true },
+        }),
+      ]);
+
+      if (companyShare > 0 && companyUser) {
+        await tx.ledgerTransaction.create({
+          data: {
+            userId: companyUser.id,
+            type: "WD_ADMIN_FEE_COMPANY_SHARE",
+            bucket: LedgerBucket.COMPANY_POOL,
+            amount: companyShare,
+            referenceId: wd.id,
+            description: `Bagian Perusahaan (${safeCompanyPct}%) dari biaya admin WD 10%`,
+          },
+        });
+      }
+
+      if (devShare > 0 && devUser) {
+        await tx.wallet.upsert({
+          where: { userId: devUser.id },
+          create: { userId: devUser.id, developerBalance: devShare },
+          update: { developerBalance: { increment: devShare } },
+        });
+        await tx.ledgerTransaction.create({
+          data: {
+            userId: devUser.id,
+            type: "WD_ADMIN_FEE_DEVELOPER_SHARE",
+            bucket: LedgerBucket.DEVELOPER_FEE,
+            amount: devShare,
+            referenceId: wd.id,
+            description: `Bagian Developer (${100 - safeCompanyPct}%) dari biaya admin WD 10%`,
+          },
+        });
+      }
+    }
+
+    if (wd.bankFee > 0 && shouldCreditDeveloperBankFee(wd.sourceType)) {
+      const devUser = await tx.user.findFirst({
+        where: { role: UserRole.DEVELOPER },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      });
+      if (devUser) {
+        await tx.wallet.upsert({
+          where: { userId: devUser.id },
+          create: { userId: devUser.id, developerBalance: wd.bankFee },
+          update: { developerBalance: { increment: wd.bankFee } },
+        });
+        await tx.ledgerTransaction.create({
+          data: {
+            userId: devUser.id,
+            type: "WD_BANK_FEE",
+            bucket: LedgerBucket.DEVELOPER_BANK_FEE,
+            amount: wd.bankFee,
+            referenceId: wd.id,
+            description: `Biaya bank penarikan dana (${wd.id})`,
+          },
+        });
+      }
+    }
+
+    return { alreadyProcessed: false, status: "APPROVED" as const, withdrawalId: wd.id, userId: wd.userId };
+  });
+}
+
+/**
+ * Mengembalikan saldo hold secara utuh & idempoten bila disbursement gateway gagal.
+ */
+export async function finalizeGatewayWithdrawalFailure(
+  idOrExternalId: string,
+  reason: string,
+  summary?: Record<string, unknown>
+) {
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<
+      Array<{
+        id: string;
+        userId: string;
+        sourceType: WithdrawalSource;
+        grossAmount: number;
+        status: WithdrawalStatus;
+      }>
+    >`
+      SELECT id, "userId", "sourceType", "grossAmount", status
+      FROM "Withdrawal"
+      WHERE id = ${idOrExternalId} OR "externalId" = ${idOrExternalId}
+      FOR UPDATE
+    `;
+
+    const wd = rows[0];
+    if (!wd) throw new Error("Pengajuan WD tidak ditemukan.");
+    if (wd.status !== WithdrawalStatus.PENDING) {
+      return { alreadyProcessed: true, status: wd.status };
+    }
+
+    const cleanReason =
+      reason.trim() || "Pengiriman dana via payment gateway gagal.";
+
+    await tx.withdrawal.update({
+      where: { id: wd.id },
+      data: {
+        status: WithdrawalStatus.REJECTED,
+        gatewayStatus: "FAILED",
+        gatewayFailureReason: cleanReason,
+        rejectReason: cleanReason,
+        reviewedAt: new Date(),
+        ...(summary ? { gatewaySummaryJson: JSON.stringify(summary) } : {}),
+      },
+    });
+
+    const bucket =
+      wd.sourceType === WithdrawalSource.REFERRAL
+        ? LedgerBucket.REFERRAL_BALANCE
+        : wd.sourceType === WithdrawalSource.CYCLE
+        ? LedgerBucket.CYCLE_WITHDRAWABLE
+        : wd.sourceType === WithdrawalSource.CONSULTANT
+        ? LedgerBucket.CONSULTANT_BALANCE
+        : LedgerBucket.DEVELOPER_BALANCE;
+
+    await tx.wallet.update({
+      where: { userId: wd.userId },
+      data:
+        wd.sourceType === WithdrawalSource.REFERRAL
+          ? { referralBalance: { increment: wd.grossAmount } }
+          : wd.sourceType === WithdrawalSource.CYCLE
+          ? { cycleWithdrawableBalance: { increment: wd.grossAmount } }
+          : wd.sourceType === WithdrawalSource.CONSULTANT
+          ? { consultantBalance: { increment: wd.grossAmount } }
+          : { developerBalance: { increment: wd.grossAmount } },
+    });
+
+    await tx.ledgerTransaction.create({
+      data: {
+        userId: wd.userId,
+        type: "WD_REFUND_GATEWAY_FAILED",
+        bucket,
+        amount: wd.grossAmount,
+        referenceId: wd.id,
+        description: `Pengembalian saldo WD (gateway gagal): ${cleanReason}`,
+      },
+    });
+
+    return { alreadyProcessed: false, status: "REJECTED" as const, withdrawalId: wd.id, userId: wd.userId };
   });
 }
 
@@ -452,6 +746,32 @@ export async function updateOrLockBankAccount(
       );
     }
 
+    const normalizedAccountNumber = normalizeBankAccountDigits(
+      input.accountNumber
+    );
+    const normalizedBankName = input.bankName.trim();
+
+    // Cegah nomor rekening yang sama dikunci oleh lebih dari satu akun
+    const otherAccounts = await tx.bankAccount.findMany({
+      where: {
+        userId: { not: userId },
+        isLocked: true,
+        bankName: { equals: normalizedBankName, mode: "insensitive" },
+      },
+      select: { accountNumber: true },
+    });
+    if (
+      otherAccounts.some(
+        (acc) =>
+          normalizeBankAccountDigits(acc.accountNumber) ===
+          normalizedAccountNumber
+      )
+    ) {
+      throw new Error(
+        "Rekening ini sudah terdaftar di akun lain. Gunakan rekening atas nama Anda sendiri atau hubungi Admin untuk verifikasi rekening keluarga/rekening bersama."
+      );
+    }
+
     // Sistem otomatis mengunci rekening setelah dikonfirmasi oleh member.
     // Jika rekening sudah pernah ada sebelumnya (hasil buka kunci admin), pasang masa tunggu WD 24 jam.
     const isReLockAfterUnlock = Boolean(existingRows[0]);
@@ -463,15 +783,15 @@ export async function updateOrLockBankAccount(
       where: { userId },
       create: {
         userId,
-        bankName: input.bankName.trim(),
-        accountNumber: input.accountNumber.trim(),
+        bankName: normalizedBankName,
+        accountNumber: normalizedAccountNumber || input.accountNumber.trim(),
         accountHolderName: input.accountHolderName.trim(),
         isLocked: true,
         lockedAt: new Date(),
       },
       update: {
-        bankName: input.bankName.trim(),
-        accountNumber: input.accountNumber.trim(),
+        bankName: normalizedBankName,
+        accountNumber: normalizedAccountNumber || input.accountNumber.trim(),
         accountHolderName: input.accountHolderName.trim(),
         isLocked: true,
         lockedAt: new Date(),

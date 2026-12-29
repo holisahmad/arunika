@@ -253,7 +253,12 @@ export async function tryAdvanceUserStages(userId: string, tx: TxClient) {
  */
 export async function approveDepositAndPlaceSlot(
   depositId: string,
-  reviewerId: string
+  reviewerId: string | null,
+  options?: {
+    idempotent?: boolean;
+    gatewayPaidAt?: Date;
+    gatewaySummary?: Record<string, unknown>;
+  }
 ) {
   return prisma.$transaction(async (tx) => {
     const lockedDeposits = await tx.$queryRaw<
@@ -261,11 +266,12 @@ export async function approveDepositAndPlaceSlot(
         id: string;
         userId: string;
         cycleNumber: number;
+        bankFee: number;
         uniqueCode: number;
         status: DepositStatus;
       }>
     >`
-      SELECT id, "userId", "cycleNumber", "uniqueCode", status
+      SELECT id, "userId", "cycleNumber", "bankFee", "uniqueCode", status
       FROM "Deposit"
       WHERE id = ${depositId}
       FOR UPDATE
@@ -274,17 +280,32 @@ export async function approveDepositAndPlaceSlot(
     const deposit = lockedDeposits[0];
     if (!deposit) throw new Error("Data deposit tidak ditemukan.");
     if (deposit.status !== DepositStatus.PENDING) {
+      if (options?.idempotent) {
+        return { alreadyProcessed: true, cycleId: null };
+      }
       throw new Error("Deposit ini sudah diproses sebelumnya.");
     }
 
-    const breakdown = calculateDepositBreakdown(deposit.uniqueCode);
+    const breakdown = calculateDepositBreakdown(
+      deposit.uniqueCode,
+      deposit.bankFee ?? 0
+    );
 
     await tx.deposit.update({
       where: { id: deposit.id },
       data: {
         status: DepositStatus.APPROVED,
-        reviewedById: reviewerId,
-        reviewedAt: new Date(),
+        ...(reviewerId ? { reviewedById: reviewerId } : {}),
+        reviewedAt: options?.gatewayPaidAt ?? new Date(),
+        ...(options?.gatewayPaidAt
+          ? {
+              gatewayStatus: "PAID",
+              gatewayPaidAt: options.gatewayPaidAt,
+            }
+          : {}),
+        ...(options?.gatewaySummary
+          ? { gatewaySummaryJson: JSON.stringify(options.gatewaySummary) }
+          : {}),
       },
     });
 
@@ -315,33 +336,48 @@ export async function approveDepositAndPlaceSlot(
       });
     }
 
-    // 2. Kode unik masuk ke Saldo Pengembang & ledger Developer
+    // 2. Kode unik & biaya bank masuk ke Saldo Pengembang & ledger Developer
     const developer = await tx.user.findFirst({
       where: { role: UserRole.DEVELOPER },
       orderBy: { createdAt: "asc" },
       select: { id: true },
     });
-    if (developer && breakdown.uniqueCode > 0) {
+    const devCreditTotal = breakdown.uniqueCode + breakdown.bankFee;
+    if (developer && devCreditTotal > 0) {
       await tx.wallet.upsert({
         where: { userId: developer.id },
         create: {
           userId: developer.id,
-          developerBalance: breakdown.uniqueCode,
+          developerBalance: devCreditTotal,
         },
         update: {
-          developerBalance: { increment: breakdown.uniqueCode },
+          developerBalance: { increment: devCreditTotal },
         },
       });
-      await tx.ledgerTransaction.create({
-        data: {
-          userId: developer.id,
-          type: "UNIQUE_CODE_IN",
-          bucket: LedgerBucket.UNIQUE_CODE_POOL,
-          amount: breakdown.uniqueCode,
-          referenceId: deposit.id,
-          description: `Kode unik pendaftaran (${breakdown.uniqueCode})`,
-        },
-      });
+      if (breakdown.uniqueCode > 0) {
+        await tx.ledgerTransaction.create({
+          data: {
+            userId: developer.id,
+            type: "UNIQUE_CODE_IN",
+            bucket: LedgerBucket.UNIQUE_CODE_POOL,
+            amount: breakdown.uniqueCode,
+            referenceId: deposit.id,
+            description: `Kode unik pendaftaran (${breakdown.uniqueCode})`,
+          },
+        });
+      }
+      if (breakdown.bankFee > 0) {
+        await tx.ledgerTransaction.create({
+          data: {
+            userId: developer.id,
+            type: "DEPOSIT_BANK_FEE",
+            bucket: LedgerBucket.DEVELOPER_BANK_FEE,
+            amount: breakdown.bankFee,
+            referenceId: deposit.id,
+            description: `Biaya bank deposit (${deposit.id})`,
+          },
+        });
+      }
     }
 
     // 3. Bonus Referral Rp 100.000 ke pereferral langsung + update counter referral siklus

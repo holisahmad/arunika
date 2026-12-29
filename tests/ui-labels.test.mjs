@@ -32,7 +32,7 @@ test("ui-labels translates all known roles, cycle statuses, deposit/WD statuses,
   assert.equal(formatDepositStatusLabel("PENDING"), "Menunggu Verifikasi");
   assert.equal(formatWithdrawalStatusLabel("APPROVED"), "Disetujui");
   assert.equal(formatWithdrawalSourceLabel("CYCLE"), "Saldo Siklus");
-  assert.equal(formatPaymentMethodLabel("TRANSFER_MANUAL"), "Transfer Bank");
+  assert.equal(formatPaymentMethodLabel("TRANSFER_MANUAL"), "Transfer Bank Manual");
   assert.equal(formatLedgerBucketLabel("DEVELOPER_FEE"), "Biaya Pengembang");
   assert.equal(formatTicketStatusLabel("PENDING_MEMBER"), "Menunggu member");
   assert.equal(formatTicketCategoryLabel("BANK_LOCK"), "Kunci Rekening");

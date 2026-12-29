@@ -3,9 +3,22 @@ import { UserRole, WithdrawalSource } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/auth";
-import { requestWithdrawal } from "@/lib/wallet-service";
+import {
+  finalizeGatewayWithdrawalFailure,
+  requestWithdrawal,
+} from "@/lib/wallet-service";
 import { maskBankSnapshot } from "@/lib/deposit-invoice";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { requiresMakerChecker } from "@/lib/anti-fraud";
+import {
+  createGatewayDisbursement,
+  getGatewayRuntimeConfig,
+} from "@/lib/payment-gateway";
+import { recordAuditLog } from "@/lib/audit";
+import {
+  getWithdrawalRiskSignals,
+  loadQueueRiskContext,
+} from "@/lib/anti-fraud-server";
 
 const wdSchema = z.object({
   sourceType: z.nativeEnum(WithdrawalSource),
@@ -42,15 +55,28 @@ export async function GET() {
       grossAmount: true,
       feePercent: true,
       feeAmount: true,
+      bankFee: true,
       netAmount: true,
       bankSnapshotJson: true,
       status: true,
+      provider: true,
+      externalId: true,
+      gatewayStatus: true,
+      gatewayFailureReason: true,
+      gatewayCompletedAt: true,
       rejectReason: true,
+      firstCheckedById: true,
+      firstCheckedAt: true,
+      firstCheckedBy: { select: { username: true, fullName: true } },
       createdAt: true,
       reviewedAt: true,
-      user: { select: { username: true, fullName: true } },
+      user: { select: { username: true, fullName: true, createdAt: true } },
     },
   });
+
+  const riskCtx = isAdmin
+    ? await loadQueueRiskContext({ userIds: rows.map((w) => w.userId) })
+    : null;
 
   const withdrawals = rows.map((w) => ({
     id: w.id,
@@ -59,13 +85,33 @@ export async function GET() {
     grossAmount: w.grossAmount,
     feePercent: w.feePercent,
     feeAmount: w.feeAmount,
+    bankFee: w.bankFee,
     netAmount: w.netAmount,
     maskedBankLabel: maskBankSnapshot(w.bankSnapshotJson),
     status: w.status,
+    provider: w.provider,
+    externalIdMasked: w.externalId ? `•••${w.externalId.slice(-8)}` : null,
+    gatewayStatus: w.gatewayStatus,
+    gatewayFailureReason: w.gatewayFailureReason,
+    gatewayCompletedAt: w.gatewayCompletedAt,
     rejectReason: w.rejectReason,
+    requiresSecondApproval: requiresMakerChecker(w.grossAmount),
+    firstCheckedById: w.firstCheckedById,
+    firstCheckedAt: w.firstCheckedAt,
+    firstCheckedByUsername: w.firstCheckedBy?.username ?? null,
     createdAt: w.createdAt,
     reviewedAt: w.reviewedAt,
-    user: w.user,
+    user: { username: w.user.username, fullName: w.user.fullName },
+    ...(riskCtx
+      ? {
+          riskSignals: getWithdrawalRiskSignals(riskCtx, {
+            userId: w.userId,
+            grossAmount: w.grossAmount,
+            userCreatedAt: w.user.createdAt,
+            status: w.status,
+          }),
+        }
+      : {}),
   }));
 
   return NextResponse.json({ withdrawals });
@@ -114,11 +160,67 @@ export async function POST(request: Request) {
       );
     }
 
+    const cfg = await getGatewayRuntimeConfig();
+    const needsMakerChecker = requiresMakerChecker(parsed.data.grossAmount);
+    const externalId = `ARN-WD-${session.userId.slice(-6).toUpperCase()}-${Date.now()}`;
+    const initialGatewayStatus = needsMakerChecker
+      ? "WAITING_MAKER_CHECKER"
+      : cfg.disbursementEnabled
+      ? "PROCESSING"
+      : "MANUAL";
+
     const wd = await requestWithdrawal(
       session.userId,
       parsed.data.sourceType,
-      parsed.data.grossAmount
+      parsed.data.grossAmount,
+      {
+        bankFee: cfg.wdBankFee,
+        provider: cfg.disbursementEnabled ? cfg.provider : "manual",
+        externalId,
+        gatewayStatus: initialGatewayStatus,
+      }
     );
+
+    if (!needsMakerChecker && cfg.disbursementEnabled) {
+      const bank = JSON.parse(wd.bankSnapshotJson) as {
+        bankName: string;
+        accountNumber: string;
+        accountHolderName: string;
+      };
+      const disb = await createGatewayDisbursement({
+        externalId,
+        bankName: bank.bankName,
+        accountNumber: bank.accountNumber,
+        accountHolderName: bank.accountHolderName,
+        amount: wd.netAmount,
+        description: `Penarikan dana Arunika (${wd.id})`,
+      });
+
+      if (!disb.ok) {
+        await finalizeGatewayWithdrawalFailure(wd.id, disb.error);
+        await recordAuditLog({
+          actorId: session.userId,
+          action: "GATEWAY_WD_FAILED_REFUNDED",
+          targetUserId: session.userId,
+          ipAddress: ip,
+          metadata: { withdrawalId: wd.id, externalId, reason: disb.error },
+        });
+        return NextResponse.json({ error: disb.error }, { status: 502 });
+      }
+
+      await prisma.withdrawal.update({
+        where: { id: wd.id },
+        data: { gatewaySummaryJson: JSON.stringify(disb.summary) },
+      });
+      await recordAuditLog({
+        actorId: session.userId,
+        action: "GATEWAY_WD_DISBURSED",
+        targetUserId: session.userId,
+        ipAddress: ip,
+        metadata: { withdrawalId: wd.id, externalId, provider: disb.provider },
+      });
+    }
+
     return NextResponse.json({ ok: true, withdrawal: wd });
   } catch (err) {
     const msg =

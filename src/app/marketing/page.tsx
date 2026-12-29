@@ -492,7 +492,7 @@ export default function MarketingPage() {
                   </div>
                   <p>
                     Setiap member yang terverifikasi masuk antrean global FIFO
-                    dengan 5 slot per tahap (Tahap 1, 2, dan 3). Penempatan slot
+                    dengan 5 mitra per tahap (Tahap 1, 2, dan 3). Penempatan mitra
                     mengikuti urutan konfirmasi pembayaran, bukan siapa yang
                     mengundang.
                   </p>
