@@ -37,16 +37,36 @@ interface BudgetContext {
   withinBudget: boolean;
 }
 
+interface PromoSubBatchRow {
+  id: string;
+  code: string;
+  subBatchIndex: number;
+  accountCount: number;
+  processedCount: number;
+  totalEstimatedCost: number;
+  totalActualCost: number;
+  status: string;
+  workerStatus: string;
+  workerStatusLabel: string;
+  failureReason: string | null;
+  activatedAt: string | null;
+}
+
 interface PromoBatchRow {
   id: string;
   code: string;
   kind: "NEW" | "REACTIVATION";
   accountCount: number;
+  processedCount: number;
+  subBatchTotal: number;
   perAccountCost: number;
   totalEstimatedCost: number;
   totalActualCost: number;
   status: string;
   statusLabel: string;
+  workerStatus: string;
+  workerStatusLabel: string;
+  failureReason: string | null;
   requiresSecondApproval: boolean;
   firstCheckedById: string | null;
   creatorUsername: string;
@@ -54,6 +74,7 @@ interface PromoBatchRow {
   withdrawableTotal: number;
   createdAt: string;
   activatedAt: string | null;
+  subBatches: PromoSubBatchRow[];
 }
 
 interface PendingSecondWdRow {
@@ -130,6 +151,11 @@ export default function CorporatePromoPage() {
   const [totalAccounts, setTotalAccounts] = useState(0);
   const [nextCursor, setNextCursor] = useState<number | null>(null);
   const [reactivableCount, setReactivableCount] = useState(0);
+  const [fifoDominance, setFifoDominance] = useState<{
+    totalStage1OpenSlots: number;
+    promoStage1OpenSlots: number;
+    promoSharePct: number;
+  } | null>(null);
 
   const [accountCountInput, setAccountCountInput] = useState<number>(5);
   const [searchQuery, setSearchQuery] = useState("");
@@ -171,6 +197,7 @@ export default function CorporatePromoPage() {
         setTotalAccounts(data.totalAccounts ?? 0);
         setNextCursor(data.nextCursor ?? null);
         setReactivableCount(data.reactivableCount ?? 0);
+        setFifoDominance(data.fifoDominance ?? null);
         if (opts?.append) {
           setAccounts((prev) => [...prev, ...(data.accounts ?? [])]);
         } else {
@@ -191,8 +218,38 @@ export default function CorporatePromoPage() {
     void fetchPromoData();
   }, [fetchPromoData]);
 
+  // Polling ringan hanya saat tab terlihat dan ada program dalam antrean/berjalan
+  useEffect(() => {
+    const hasActiveJob = batches.some(
+      (b) =>
+        b.status === "ACTIVE" &&
+        (b.workerStatus === "QUEUED" || b.workerStatus === "RUNNING")
+    );
+    if (!hasActiveJob) return;
+
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const syncTimer = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+      if (document.visibilityState === "visible") {
+        timer = setInterval(() => {
+          void fetchPromoData();
+        }, 2500);
+      }
+    };
+
+    syncTimer();
+    document.addEventListener("visibilitychange", syncTimer);
+    return () => {
+      if (timer) clearInterval(timer);
+      document.removeEventListener("visibilitychange", syncTimer);
+    };
+  }, [batches, fetchPromoData]);
+
   const handleSimulateCount = async (count: number) => {
-    const safe = Math.min(50, Math.max(1, Math.floor(count || 1)));
+    const safe = Math.min(200, Math.max(1, Math.floor(count || 1)));
     setAccountCountInput(safe);
     try {
       const res = await fetch("/api/corporate/promo", {
@@ -304,6 +361,64 @@ export default function CorporatePromoPage() {
     } catch (err) {
       setToast({
         message: normalizeUserErrorMessage(err, "Gagal menjalankan reaktivasi batch."),
+        tone: "error",
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleRetryActivation = async (batch: PromoBatchRow) => {
+    setBusyKey(`RETRY_BATCH_${batch.id}`);
+    try {
+      const res = await fetch("/api/corporate/promo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "RETRY_ACTIVATION", batchId: batch.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(
+          normalizeUserErrorMessage(data.error, "Gagal melanjutkan aktivasi batch.")
+        );
+      }
+      setToast({
+        message: `Aktivasi batch ${batch.code} berhasil diselesaikan.`,
+        tone: "success",
+      });
+      await fetchPromoData();
+    } catch (err) {
+      setToast({
+        message: normalizeUserErrorMessage(err, "Gagal melanjutkan aktivasi batch."),
+        tone: "error",
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleCancelProgram = async (batch: PromoBatchRow) => {
+    setBusyKey(`CANCEL_BATCH_${batch.id}`);
+    try {
+      const res = await fetch("/api/corporate/promo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "CANCEL_PROGRAM", batchId: batch.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(
+          normalizeUserErrorMessage(data.error, "Gagal membatalkan program promosi.")
+        );
+      }
+      setToast({
+        message: `Program ${batch.code} dibatalkan dan sisa anggaran tereservasi dilepas.`,
+        tone: "success",
+      });
+      await fetchPromoData();
+    } catch (err) {
+      setToast({
+        message: normalizeUserErrorMessage(err, "Gagal membatalkan program promosi."),
         tone: "error",
       });
     } finally {
@@ -514,21 +629,21 @@ export default function CorporatePromoPage() {
                         htmlFor="promo-account-count"
                         className="block text-xs font-semibold text-zinc-200"
                       >
-                        Jumlah akun promosi dalam batch baru (1–50)
+                        Total akun program promosi baru (1–200, otomatis dipecah per 25 akun)
                       </label>
                       <div className="flex flex-wrap items-center gap-2">
                         <input
                           id="promo-account-count"
                           type="number"
                           min={1}
-                          max={50}
+                          max={200}
                           value={accountCountInput}
                           onChange={(e) =>
                             void handleSimulateCount(Number(e.target.value))
                           }
                           className="w-28 min-h-[44px] px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-white font-mono text-sm"
                         />
-                        {[1, 5, 10, 15].map((preset) => (
+                        {[1, 5, 25, 50, 100].map((preset) => (
                           <button
                             key={preset}
                             type="button"
@@ -543,11 +658,28 @@ export default function CorporatePromoPage() {
                           </button>
                         ))}
                       </div>
+                        {accountCountInput > 25 && (
+                        <p className="text-xs text-sky-300">
+                          Program akan dipecah otomatis menjadi{" "}
+                          {Math.ceil(accountCountInput / 25)} sub-batch (maks. 25
+                          akun per sub-batch) dan diproses berurutan oleh worker.
+                        </p>
+                      )}
                       {budget.requestedEstimatedCost >= 2_000_000 && (
                         <p className="text-xs text-amber-300">
                           Nominal batch Rp2.000.000 ke atas memerlukan
                           persetujuan kedua dari admin/pengembang lain sebelum
                           diaktifkan.
+                        </p>
+                      )}
+                      {fifoDominance && fifoDominance.promoSharePct >= 30 && (
+                        <p className="text-xs text-amber-200">
+                          Peringatan antrean FIFO: Posisi promosi saat ini
+                          mengisi {fifoDominance.promoSharePct}% slot Tahap 1
+                          yang belum penuh ({fifoDominance.promoStage1OpenSlots}{" "}
+                          dari {fifoDominance.totalStage1OpenSlots} slot).
+                          Pertimbangkan jeda agar antrean member organik tetap
+                          seimbang.
                         </p>
                       )}
                     </div>
@@ -677,57 +809,127 @@ export default function CorporatePromoPage() {
                     Belum ada batch promosi yang dibuat.
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
-                    {batches.map((b) => (
-                      <div
-                        key={b.id}
-                        className="rounded-xl border border-[#E5E7EB] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                      >
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-sm font-bold text-zinc-900">
-                              {b.code}
-                            </span>
-                            <Badge
-                              tone={
-                                b.status === "ACTIVE"
-                                  ? "aktif"
-                                  : b.status === "PENDING_SECOND_APPROVAL"
-                                  ? "menunggu"
-                                  : "netral"
-                              }
-                            >
-                              {b.statusLabel}
-                            </Badge>
-                            <Badge tone="netral">
-                              {b.kind === "REACTIVATION" ? "Reaktivasi" : "Batch Baru"}
-                            </Badge>
+                  <div className="space-y-3">
+                    {batches.map((b) => {
+                      const doneSubs = b.subBatches.filter(
+                        (s) => s.workerStatus === "DONE"
+                      ).length;
+                      const canRetry =
+                        b.status === "ACTIVE" &&
+                        (b.workerStatus === "FAILED" || !b.activatedAt);
+                      const canCancel =
+                        b.status === "PENDING_SECOND_APPROVAL" ||
+                        (b.status === "ACTIVE" && b.workerStatus !== "DONE");
+                      return (
+                        <div
+                          key={b.id}
+                          className="rounded-xl border border-[#E5E7EB] p-3.5 space-y-2.5"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-sm font-bold text-zinc-900">
+                                  {b.code}
+                                </span>
+                                <Badge
+                                  tone={
+                                    b.workerStatus === "DONE"
+                                      ? "aktif"
+                                      : b.workerStatus === "FAILED"
+                                      ? "ditolak"
+                                      : b.status === "CANCELLED"
+                                      ? "netral"
+                                      : "menunggu"
+                                  }
+                                >
+                                  {b.workerStatusLabel}
+                                </Badge>
+                                <Badge tone="netral">
+                                  {b.kind === "REACTIVATION"
+                                    ? "Reaktivasi"
+                                    : "Batch Baru"}
+                                </Badge>
+                                {b.subBatchTotal > 1 && (
+                                  <Badge tone="info">
+                                    {doneSubs}/{b.subBatchTotal} sub-batch
+                                  </Badge>
+                                )}
+                              </div>
+                              <div className="text-xs text-zinc-600">
+                                Progres:{" "}
+                                <span className="font-mono font-bold text-zinc-900">
+                                  {b.processedCount}/{b.accountCount}
+                                </span>{" "}
+                                akun • Biaya aktual{" "}
+                                {rp(b.totalActualCost || b.totalEstimatedCost)} •
+                                Saldo siap WD:{" "}
+                                <span className="font-mono font-bold text-zinc-900">
+                                  {rp(b.withdrawableTotal)}
+                                </span>
+                              </div>
+                              {b.failureReason && (
+                                <div className="text-xs text-red-700 font-medium">
+                                  Kendala: {b.failureReason}
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {canRetry && (
+                                <Button
+                                  variant="secondary"
+                                  onClick={() => handleRetryActivation(b)}
+                                  disabled={busyKey === `RETRY_BATCH_${b.id}`}
+                                  loading={busyKey === `RETRY_BATCH_${b.id}`}
+                                >
+                                  Lanjutkan / Coba Ulang
+                                </Button>
+                              )}
+                              {canCancel && (
+                                <Button
+                                  variant="secondary"
+                                  onClick={() => handleCancelProgram(b)}
+                                  disabled={busyKey === `CANCEL_BATCH_${b.id}`}
+                                  loading={busyKey === `CANCEL_BATCH_${b.id}`}
+                                >
+                                  Batalkan Sisa
+                                </Button>
+                              )}
+                              <Button
+                                variant="secondary"
+                                onClick={() => handleWithdrawBatch(b)}
+                                disabled={
+                                  b.status !== "ACTIVE" ||
+                                  b.withdrawableTotal < 10_000 ||
+                                  busyKey === `WD_BATCH_${b.id}`
+                                }
+                                loading={busyKey === `WD_BATCH_${b.id}`}
+                              >
+                                Tarik Hasil Batch
+                              </Button>
+                            </div>
                           </div>
-                          <div className="text-xs text-zinc-600">
-                            {b.accountCount} akun • Biaya aktual{" "}
-                            {rp(b.totalActualCost || b.totalEstimatedCost)} • Saldo
-                            siap WD:{" "}
-                            <span className="font-mono font-bold text-zinc-900">
-                              {rp(b.withdrawableTotal)}
-                            </span>
-                          </div>
+
+                          {b.subBatches.length > 1 && (
+                            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-1">
+                              {b.subBatches.map((sb) => (
+                                <div
+                                  key={sb.id}
+                                  className="rounded-lg bg-zinc-50 border border-zinc-200 px-2.5 py-2 text-[11px] flex items-center justify-between gap-2"
+                                >
+                                  <span className="font-mono font-semibold text-zinc-800">
+                                    #{sb.subBatchIndex} ({sb.processedCount}/
+                                    {sb.accountCount})
+                                  </span>
+                                  <span className="text-zinc-600">
+                                    {sb.workerStatusLabel}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="secondary"
-                            onClick={() => handleWithdrawBatch(b)}
-                            disabled={
-                              b.status !== "ACTIVE" ||
-                              b.withdrawableTotal < 10_000 ||
-                              busyKey === `WD_BATCH_${b.id}`
-                            }
-                            loading={busyKey === `WD_BATCH_${b.id}`}
-                          >
-                            Tarik Hasil Batch
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </Card>

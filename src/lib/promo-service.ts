@@ -19,38 +19,47 @@ import {
 import { getGatewayRuntimeConfig } from "./payment-gateway";
 import { approveDepositAndPlaceSlot } from "./matrix-engine";
 import {
+  PROMO_MAX_ACCOUNTS_PER_SUBBATCH,
+  PROMO_MAX_PROGRAM_ACCOUNTS,
   PromoBudgetSimulation,
   computePromoPerAccountCost,
   generateNaturalPromoIdentity,
   simulatePromoBudget,
+  splitPromoIntoSubBatches,
 } from "./promo-helpers";
 import { LARGE_WD_THRESHOLD } from "./anti-fraud";
 
+const PROMO_BUDGET_LOCK_KEY = 928374651;
+const PROMO_WORKER_LOCK_KEY = 928374652;
+
+type DbClient = Prisma.TransactionClient | typeof prisma;
+
 export async function getPromoBudgetContext(
-  requestedCount = 1
+  requestedCount = 1,
+  db: DbClient = prisma
 ): Promise<PromoBudgetSimulation & { depositBankFee: number; wdBankFee: number }> {
   const [
     organicDepAgg,
     wdApprovedAgg,
     wdPendingAgg,
     organicWithdrawableAgg,
-    activeBatchesAgg,
+    rootPrograms,
     settings,
     gwCfg,
   ] = await Promise.all([
-    prisma.deposit.aggregate({
+    db.deposit.aggregate({
       where: { status: DepositStatus.APPROVED, fundingSource: "USER" },
       _sum: { baseAmount: true },
     }),
-    prisma.withdrawal.aggregate({
+    db.withdrawal.aggregate({
       where: { status: WithdrawalStatus.APPROVED },
       _sum: { grossAmount: true, feeAmount: true },
     }),
-    prisma.withdrawal.aggregate({
+    db.withdrawal.aggregate({
       where: { status: WithdrawalStatus.PENDING },
       _sum: { grossAmount: true },
     }),
-    prisma.wallet.aggregate({
+    db.wallet.aggregate({
       where: { user: { accountType: AccountType.ORGANIC } },
       _sum: {
         referralBalance: true,
@@ -58,15 +67,31 @@ export async function getPromoBudgetContext(
         consultantBalance: true,
       },
     }),
-    prisma.promoBatch.aggregate({
+    // Hitung hanya program induk (parentBatchId: null) agar sub-batch tidak dihitung ganda
+    db.promoBatch.findMany({
       where: {
-        status: {
-          in: [PromoBatchStatus.ACTIVE, PromoBatchStatus.PENDING_SECOND_APPROVAL],
-        },
+        parentBatchId: null,
+        OR: [
+          {
+            status: {
+              in: [PromoBatchStatus.ACTIVE, PromoBatchStatus.PENDING_SECOND_APPROVAL],
+            },
+          },
+          {
+            status: PromoBatchStatus.CANCELLED,
+            totalActualCost: { gt: 0 },
+          },
+        ],
       },
-      _sum: { totalActualCost: true, totalEstimatedCost: true },
+      select: {
+        status: true,
+        workerStatus: true,
+        activatedAt: true,
+        totalActualCost: true,
+        totalEstimatedCost: true,
+      },
     }),
-    prisma.systemSetting.findMany({
+    db.systemSetting.findMany({
       where: { key: "WD_COMPANY_SHARE_PERCENT" },
     }),
     getGatewayRuntimeConfig(),
@@ -89,24 +114,21 @@ export async function getPromoBudgetContext(
     (organicWithdrawableAgg._sum.cycleWithdrawableBalance ?? 0) +
     (organicWithdrawableAgg._sum.consultantBalance ?? 0);
 
-  // Gunakan totalActualCost bila sudah aktif, atau totalEstimatedCost untuk batch yang masih pending persetujuan kedua
-  const pendingOrActiveRows = await prisma.promoBatch.findMany({
-    where: {
-      status: {
-        in: [PromoBatchStatus.ACTIVE, PromoBatchStatus.PENDING_SECOND_APPROVAL],
-      },
-    },
-    select: { status: true, totalActualCost: true, totalEstimatedCost: true },
-  });
-  const activePromoUsed =
-    pendingOrActiveRows.reduce(
-      (sum, b) =>
-        sum +
-        (b.status === PromoBatchStatus.ACTIVE
-          ? b.totalActualCost
-          : b.totalEstimatedCost),
-      0
-    ) || (activeBatchesAgg._sum.totalActualCost ?? 0);
+  // Program selesai penuh -> biaya aktual; program dibatalkan -> hanya biaya aktual yang terlanjur terpakai (sisa dilepas);
+  // program antre/berjalan/pending persetujuan kedua -> kunci estimasi penuhnya agar tidak ditembus program lain.
+  const activePromoUsed = rootPrograms.reduce((sum, b) => {
+    if (b.status === PromoBatchStatus.CANCELLED) {
+      return sum + b.totalActualCost;
+    }
+    if (
+      b.status === PromoBatchStatus.ACTIVE &&
+      b.workerStatus === "DONE" &&
+      b.activatedAt !== null
+    ) {
+      return sum + b.totalActualCost;
+    }
+    return sum + Math.max(b.totalActualCost, b.totalEstimatedCost);
+  }, 0);
 
   const sim = simulatePromoBudget({
     companyFreeCash,
@@ -123,10 +145,51 @@ export async function getPromoBudgetContext(
   };
 }
 
+async function syncBatchAndParentTotals(batchId: string) {
+  const target = await prisma.promoBatch.findUnique({
+    where: { id: batchId },
+    select: { id: true, parentBatchId: true },
+  });
+  if (!target) return { actualTotalCost: 0, approvedCount: 0 };
+
+  const agg = await prisma.deposit.aggregate({
+    where: { promoBatchId: batchId, status: DepositStatus.APPROVED },
+    _sum: { totalAmount: true },
+    _count: { _all: true },
+  });
+  const actualTotalCost = agg._sum.totalAmount ?? 0;
+  const approvedCount = agg._count._all;
+
+  await prisma.promoBatch.update({
+    where: { id: batchId },
+    data: {
+      totalActualCost: actualTotalCost,
+      processedCount: approvedCount,
+    },
+  });
+
+  if (target.parentBatchId) {
+    const subs = await prisma.promoBatch.findMany({
+      where: { parentBatchId: target.parentBatchId },
+      select: { totalActualCost: true, processedCount: true },
+    });
+    await prisma.promoBatch.update({
+      where: { id: target.parentBatchId },
+      data: {
+        totalActualCost: subs.reduce((s, b) => s + b.totalActualCost, 0),
+        processedCount: subs.reduce((s, b) => s + b.processedCount, 0),
+      },
+    });
+  }
+
+  return { actualTotalCost, approvedCount };
+}
+
 async function activatePromoBatchInternal(
   batchId: string,
   actorId: string,
-  depositBankFee: number
+  depositBankFee: number,
+  targetReactivateUserIds?: string[]
 ) {
   const batch = await prisma.promoBatch.findUniqueOrThrow({
     where: { id: batchId },
@@ -142,160 +205,597 @@ async function activatePromoBatchInternal(
     );
   }
 
-  const createdDepositIds: string[] = [];
-  let actualTotalCost = 0;
+  // Idempoten: lanjutkan deposit PENDING yang sudah terbuat untuk batch ini jika ada
+  const existingDeposits = await prisma.deposit.findMany({
+    where: { promoBatchId: batch.id },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, userId: true, status: true },
+  });
 
-  if (batch.kind === "REACTIVATION") {
-    const resetUsers = await prisma.user.findMany({
-      where: {
-        accountType: AccountType.PROMO,
-        cycles: { some: { status: CycleStatus.RESET_AWAITING_DEPOSIT } },
-      },
-      orderBy: { createdAt: "asc" },
-      take: batch.accountCount,
-      select: {
-        id: true,
-        cycles: {
-          orderBy: { cycleNumber: "desc" },
-          take: 1,
-          select: { cycleNumber: true, status: true },
+  const remainingToCreate = Math.max(
+    0,
+    batch.accountCount - existingDeposits.length
+  );
+
+  if (remainingToCreate > 0) {
+    if (batch.kind === "REACTIVATION") {
+      const existingUserIds = new Set(existingDeposits.map((d) => d.userId));
+      const parsedIds =
+        targetReactivateUserIds && targetReactivateUserIds.length > 0
+          ? targetReactivateUserIds
+          : batch.targetUserIdsJson
+          ? (JSON.parse(batch.targetUserIdsJson) as string[])
+          : [];
+
+      const resetUsers = await prisma.user.findMany({
+        where: {
+          accountType: AccountType.PROMO,
+          ...(parsedIds.length > 0 ? { id: { in: parsedIds } } : {}),
+          id: { notIn: Array.from(existingUserIds) },
+          cycles: { some: { status: CycleStatus.RESET_AWAITING_DEPOSIT } },
         },
-      },
-    });
-    const eligible = resetUsers.filter(
-      (u) => u.cycles[0]?.status === CycleStatus.RESET_AWAITING_DEPOSIT
-    );
-    if (eligible.length < batch.accountCount) {
-      throw new Error(
-        `Hanya tersedia ${eligible.length} akun promosi siap reaktivasi (butuh ${batch.accountCount}).`
-      );
-    }
-
-    for (const u of eligible) {
-      const uniqueCode = crypto.randomInt(100, 999);
-      const bd = calculateDepositBreakdown(uniqueCode, depositBankFee);
-      actualTotalCost += bd.totalAmount;
-
-      const dep = await prisma.deposit.create({
-        data: {
-          userId: u.id,
-          cycleNumber: u.cycles[0].cycleNumber,
-          baseAmount: bd.baseAmount,
-          activationFee: bd.activationFee,
-          bankFee: bd.bankFee,
-          uniqueCode: bd.uniqueCode,
-          totalAmount: bd.totalAmount,
-          paymentMethod: "PROMO_INTERNAL",
-          provider: "internal",
-          gatewayStatus: "PAID",
-          fundingSource: "COMPANY_PROMO",
-          promoBatchId: batch.id,
-          proofImageUrl: "",
-          status: DepositStatus.PENDING,
+        orderBy: { createdAt: "asc" },
+        take: remainingToCreate,
+        select: {
+          id: true,
+          cycles: {
+            orderBy: { cycleNumber: "desc" },
+            take: 1,
+            select: { cycleNumber: true, status: true },
+          },
         },
-        select: { id: true },
       });
-      createdDepositIds.push(dep.id);
-    }
-  } else {
-    for (let i = 0; i < batch.accountCount; i++) {
-      let createdUserId = "";
-      for (let attempt = 0; attempt < 8; attempt++) {
-        const idn = generateNaturalPromoIdentity(i + attempt * 17);
-        try {
-          const u = await prisma.user.create({
-            data: {
-              username: idn.username,
-              email: idn.email,
-              passwordHash: null,
-              googleId: null,
-              fullName: idn.fullName,
-              waNumber: idn.waNumber,
-              city: idn.city,
-              role: UserRole.MEMBER,
-              accountType: AccountType.PROMO,
-              promoBatchId: batch.id,
-              referralCode: idn.referralCode,
-              referredById: dev.id,
-              sourceChannel: "COMPANY_PROMO",
-              wallet: { create: {} },
-              cycles: { create: { cycleNumber: 1 } },
-              bankAccount: {
-                create: {
-                  bankName: dev.bankAccount.bankName,
-                  accountNumber: dev.bankAccount.accountNumber,
-                  accountHolderName: dev.bankAccount.accountHolderName,
-                  isLocked: true,
-                  lockedAt: new Date(),
+      const eligible = resetUsers.filter(
+        (u) => u.cycles[0]?.status === CycleStatus.RESET_AWAITING_DEPOSIT
+      );
+      if (eligible.length < remainingToCreate) {
+        throw new Error(
+          `Hanya tersedia ${eligible.length} akun promosi siap reaktivasi (butuh ${remainingToCreate}).`
+        );
+      }
+
+      for (const u of eligible) {
+        const uniqueCode = crypto.randomInt(100, 999);
+        const bd = calculateDepositBreakdown(uniqueCode, depositBankFee);
+        await prisma.deposit.create({
+          data: {
+            userId: u.id,
+            cycleNumber: u.cycles[0].cycleNumber,
+            baseAmount: bd.baseAmount,
+            activationFee: bd.activationFee,
+            bankFee: bd.bankFee,
+            uniqueCode: bd.uniqueCode,
+            totalAmount: bd.totalAmount,
+            paymentMethod: "PROMO_INTERNAL",
+            provider: "internal",
+            gatewayStatus: "PAID",
+            fundingSource: "COMPANY_PROMO",
+            promoBatchId: batch.id,
+            proofImageUrl: "",
+            status: DepositStatus.PENDING,
+          },
+        });
+      }
+    } else {
+      for (let i = 0; i < remainingToCreate; i++) {
+        let createdUserId = "";
+        for (let attempt = 0; attempt < 8; attempt++) {
+          const idn = generateNaturalPromoIdentity(
+            existingDeposits.length + i + attempt * 17 + batch.subBatchIndex * 31
+          );
+          try {
+            const u = await prisma.user.create({
+              data: {
+                username: idn.username,
+                email: idn.email,
+                passwordHash: null,
+                googleId: null,
+                fullName: idn.fullName,
+                waNumber: idn.waNumber,
+                city: idn.city,
+                role: UserRole.MEMBER,
+                accountType: AccountType.PROMO,
+                promoBatchId: batch.id,
+                referralCode: idn.referralCode,
+                referredById: dev.id,
+                sourceChannel: "COMPANY_PROMO",
+                wallet: { create: {} },
+                cycles: { create: { cycleNumber: 1 } },
+                bankAccount: {
+                  create: {
+                    bankName: dev.bankAccount.bankName,
+                    accountNumber: dev.bankAccount.accountNumber,
+                    accountHolderName: dev.bankAccount.accountHolderName,
+                    isLocked: true,
+                    lockedAt: new Date(),
+                  },
                 },
               },
-            },
-            select: { id: true },
-          });
-          createdUserId = u.id;
-          break;
-        } catch (err) {
-          if (
-            err instanceof Prisma.PrismaClientKnownRequestError &&
-            err.code === "P2002"
-          ) {
-            continue;
+              select: { id: true },
+            });
+            createdUserId = u.id;
+            break;
+          } catch (err) {
+            if (
+              err instanceof Prisma.PrismaClientKnownRequestError &&
+              err.code === "P2002"
+            ) {
+              continue;
+            }
+            throw err;
           }
-          throw err;
         }
-      }
-      if (!createdUserId) {
-        throw new Error("Gagal membuat identitas unik akun promosi.");
-      }
+        if (!createdUserId) {
+          throw new Error("Gagal membuat identitas unik akun promosi.");
+        }
 
-      const uniqueCode = crypto.randomInt(100, 999);
-      const bd = calculateDepositBreakdown(uniqueCode, depositBankFee);
-      actualTotalCost += bd.totalAmount;
-
-      const dep = await prisma.deposit.create({
-        data: {
-          userId: createdUserId,
-          cycleNumber: 1,
-          baseAmount: bd.baseAmount,
-          activationFee: bd.activationFee,
-          bankFee: bd.bankFee,
-          uniqueCode: bd.uniqueCode,
-          totalAmount: bd.totalAmount,
-          paymentMethod: "PROMO_INTERNAL",
-          provider: "internal",
-          gatewayStatus: "PAID",
-          fundingSource: "COMPANY_PROMO",
-          promoBatchId: batch.id,
-          proofImageUrl: "",
-          status: DepositStatus.PENDING,
-        },
-        select: { id: true },
-      });
-      createdDepositIds.push(dep.id);
+        const uniqueCode = crypto.randomInt(100, 999);
+        const bd = calculateDepositBreakdown(uniqueCode, depositBankFee);
+        await prisma.deposit.create({
+          data: {
+            userId: createdUserId,
+            cycleNumber: 1,
+            baseAmount: bd.baseAmount,
+            activationFee: bd.activationFee,
+            bankFee: bd.bankFee,
+            uniqueCode: bd.uniqueCode,
+            totalAmount: bd.totalAmount,
+            paymentMethod: "PROMO_INTERNAL",
+            provider: "internal",
+            gatewayStatus: "PAID",
+            fundingSource: "COMPANY_PROMO",
+            promoBatchId: batch.id,
+            proofImageUrl: "",
+            status: DepositStatus.PENDING,
+          },
+        });
+      }
     }
   }
 
-  for (const depId of createdDepositIds) {
-    await approveDepositAndPlaceSlot(depId, actorId, {
+  const pendingDeposits = await prisma.deposit.findMany({
+    where: { promoBatchId: batch.id, status: DepositStatus.PENDING },
+    orderBy: { createdAt: "asc" },
+    select: { id: true },
+  });
+
+  for (const dep of pendingDeposits) {
+    await approveDepositAndPlaceSlot(dep.id, actorId, {
       idempotent: true,
       gatewayPaidAt: new Date(),
       gatewaySummary: {
         fundingSource: "COMPANY_PROMO",
         promoBatchId: batch.id,
+        reactivation: batch.kind === "REACTIVATION",
+      },
+    });
+    await syncBatchAndParentTotals(batch.id);
+  }
+
+  const finalSync = await syncBatchAndParentTotals(batch.id);
+  if (finalSync.approvedCount >= batch.accountCount) {
+    await prisma.promoBatch.update({
+      where: { id: batch.id },
+      data: {
+        status: PromoBatchStatus.ACTIVE,
+        workerStatus: "DONE",
+        failureReason: null,
+        totalActualCost: finalSync.actualTotalCost,
+        processedCount: finalSync.approvedCount,
+        activatedAt: new Date(),
       },
     });
   }
 
-  await prisma.promoBatch.update({
-    where: { id: batch.id },
+  return {
+    actualTotalCost: finalSync.actualTotalCost,
+    depositCount: finalSync.approvedCount,
+  };
+}
+
+/**
+ * Worker berurutan tunggal berbasis PostgreSQL session advisory lock.
+ * Memproses sub-batch (maks. 25 akun) satu per satu berdasarkan urutan subBatchIndex
+ * agar antrean FIFO deterministik, tahan restart, dan ringan bagi server.
+ */
+export async function processPromoWorkerQueue(opts?: { maxSubBatches?: number }) {
+  const lockRows = await prisma.$queryRaw<Array<{ locked: boolean }>>`
+    SELECT pg_try_advisory_lock(${PROMO_WORKER_LOCK_KEY}) AS locked
+  `;
+  if (!lockRows[0]?.locked) {
+    return { busy: true, processedSubBatches: 0 };
+  }
+
+  let processedSubBatches = 0;
+  const maxSteps = opts?.maxSubBatches ?? 100;
+
+  try {
+    const gwCfg = await getGatewayRuntimeConfig();
+
+    while (processedSubBatches < maxSteps) {
+      const parent = await prisma.promoBatch.findFirst({
+        where: {
+          parentBatchId: null,
+          status: PromoBatchStatus.ACTIVE,
+          workerStatus: { in: ["QUEUED", "RUNNING"] },
+        },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, approvedById: true, creatorId: true },
+      });
+      if (!parent) break;
+
+      const nextSub = await prisma.promoBatch.findFirst({
+        where: {
+          parentBatchId: parent.id,
+          status: PromoBatchStatus.ACTIVE,
+          workerStatus: { in: ["RUNNING", "QUEUED"] },
+        },
+        orderBy: { subBatchIndex: "asc" },
+      });
+
+      if (!nextSub) {
+        // Cek apakah seluruh sub-batch sudah selesai (atau ada yang FAILED/CANCELLED)
+        const remainingBad = await prisma.promoBatch.count({
+          where: {
+            parentBatchId: parent.id,
+            workerStatus: { in: ["FAILED", "QUEUED", "RUNNING"] },
+          },
+        });
+        if (remainingBad === 0) {
+          await prisma.promoBatch.update({
+            where: { id: parent.id },
+            data: {
+              workerStatus: "DONE",
+              failureReason: null,
+              activatedAt: new Date(),
+            },
+          });
+        }
+        break;
+      }
+
+      await prisma.promoBatch.update({
+        where: { id: parent.id },
+        data: { workerStatus: "RUNNING", failureReason: null },
+      });
+      await prisma.promoBatch.update({
+        where: { id: nextSub.id },
+        data: { workerStatus: "RUNNING", failureReason: null },
+      });
+
+      const actorId = parent.approvedById ?? parent.creatorId;
+      try {
+        await activatePromoBatchInternal(
+          nextSub.id,
+          actorId,
+          gwCfg.depositBankFee
+        );
+        processedSubBatches += 1;
+
+        const stillPending = await prisma.promoBatch.count({
+          where: {
+            parentBatchId: parent.id,
+            status: PromoBatchStatus.ACTIVE,
+            workerStatus: { in: ["QUEUED", "RUNNING", "FAILED"] },
+          },
+        });
+        if (stillPending === 0) {
+          await prisma.promoBatch.update({
+            where: { id: parent.id },
+            data: {
+              workerStatus: "DONE",
+              failureReason: null,
+              activatedAt: new Date(),
+            },
+          });
+        }
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Terjadi kesalahan saat mengaktifkan sub-batch promosi.";
+        await syncBatchAndParentTotals(nextSub.id);
+        await prisma.promoBatch.update({
+          where: { id: nextSub.id },
+          data: {
+            workerStatus: "FAILED",
+            failureReason: msg,
+          },
+        });
+        await prisma.promoBatch.update({
+          where: { id: parent.id },
+          data: {
+            workerStatus: "FAILED",
+            failureReason: `Sub-batch #${nextSub.subBatchIndex} gagal: ${msg}`,
+          },
+        });
+        break;
+      }
+    }
+  } finally {
+    await prisma.$queryRaw`SELECT pg_advisory_unlock(${PROMO_WORKER_LOCK_KEY})`;
+  }
+
+  return { busy: false, processedSubBatches };
+}
+
+export function kickPromoWorkerAsync() {
+  setTimeout(() => {
+    void processPromoWorkerQueue().catch(() => {
+      // Error sudah dicatat pada failureReason sub-batch di DB
+    });
+  }, 10);
+}
+
+export async function retryPromoBatchActivation(params: {
+  batchId: string;
+  actorId: string;
+}) {
+  const { batchId } = params;
+  const target = await prisma.promoBatch.findUnique({ where: { id: batchId } });
+  if (!target) {
+    throw new Error("Batch atau sub-batch promosi tidak ditemukan.");
+  }
+
+  const parentId = target.parentBatchId ?? target.id;
+  const parent = await prisma.promoBatch.findUniqueOrThrow({
+    where: { id: parentId },
+  });
+  if (parent.status !== PromoBatchStatus.ACTIVE) {
+    throw new Error(
+      "Hanya program berstatus aktif yang dapat dilanjutkan."
+    );
+  }
+
+  await prisma.promoBatch.updateMany({
+    where: {
+      parentBatchId: parent.id,
+      workerStatus: "FAILED",
+      ...(target.parentBatchId ? { id: target.id } : {}),
+    },
     data: {
-      status: PromoBatchStatus.ACTIVE,
-      totalActualCost: actualTotalCost,
-      activatedAt: new Date(),
+      workerStatus: "QUEUED",
+      failureReason: null,
     },
   });
 
-  return { actualTotalCost, depositCount: createdDepositIds.length };
+  await prisma.promoBatch.update({
+    where: { id: parent.id },
+    data: {
+      workerStatus: "QUEUED",
+      failureReason: null,
+    },
+  });
+
+  const workerResult = await processPromoWorkerQueue();
+  const fresh = await prisma.promoBatch.findUniqueOrThrow({
+    where: { id: parent.id },
+  });
+  return {
+    alreadyCompleted: fresh.workerStatus === "DONE",
+    batch: fresh,
+    workerResult,
+  };
+}
+
+export async function cancelPromoProgram(params: {
+  batchId: string;
+  actorId: string;
+  reason?: string;
+}) {
+  const { batchId, reason } = params;
+  const parent = await prisma.promoBatch.findUnique({ where: { id: batchId } });
+  if (!parent || parent.parentBatchId !== null) {
+    throw new Error("Program promosi induk tidak ditemukan.");
+  }
+  if (parent.status === PromoBatchStatus.CANCELLED) {
+    throw new Error("Program promosi ini sudah dibatalkan.");
+  }
+  if (parent.status === PromoBatchStatus.ACTIVE && parent.workerStatus === "DONE") {
+    throw new Error("Program yang sudah selesai penuh tidak dapat dibatalkan.");
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PROMO_BUDGET_LOCK_KEY})`;
+
+    await tx.promoBatch.updateMany({
+      where: {
+        parentBatchId: parent.id,
+        workerStatus: { in: ["PENDING_APPROVAL", "QUEUED", "FAILED"] },
+      },
+      data: {
+        status: PromoBatchStatus.CANCELLED,
+        workerStatus: "CANCELLED",
+        failureReason: reason?.trim() || "Dibatalkan oleh Pengembang Sistem.",
+      },
+    });
+
+    const doneSubs = await tx.promoBatch.findMany({
+      where: { parentBatchId: parent.id, workerStatus: "DONE" },
+      select: { totalActualCost: true, processedCount: true },
+    });
+
+    await tx.promoBatch.update({
+      where: { id: parent.id },
+      data: {
+        status: PromoBatchStatus.CANCELLED,
+        workerStatus: "CANCELLED",
+        failureReason: reason?.trim() || "Dibatalkan oleh Pengembang Sistem.",
+        totalActualCost: doneSubs.reduce((s, b) => s + b.totalActualCost, 0),
+        processedCount: doneSubs.reduce((s, b) => s + b.processedCount, 0),
+      },
+    });
+  });
+
+  return prisma.promoBatch.findUniqueOrThrow({ where: { id: parent.id } });
+}
+
+async function createPromoBatchLocked(params: {
+  developerId: string;
+  accountCount: number;
+  idempotencyKey: string;
+  kind: "NEW" | "REACTIVATION";
+  targetReactivateUserIds?: string[];
+  runWorkerInline?: boolean;
+}) {
+  const {
+    developerId,
+    accountCount,
+    idempotencyKey,
+    kind,
+    targetReactivateUserIds,
+    runWorkerInline = false,
+  } = params;
+  if (
+    !Number.isInteger(accountCount) ||
+    accountCount < 1 ||
+    accountCount > PROMO_MAX_PROGRAM_ACCOUNTS
+  ) {
+    throw new Error(
+      `Jumlah akun per program minimal 1 dan maksimal ${PROMO_MAX_PROGRAM_ACCOUNTS} akun.`
+    );
+  }
+
+  const txResult = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PROMO_BUDGET_LOCK_KEY})`;
+
+    const existingIdem = await tx.promoBatch.findUnique({
+      where: { idempotencyKey },
+    });
+    if (existingIdem) {
+      return { alreadyProcessed: true as const, batch: existingIdem };
+    }
+
+    const ctx = await getPromoBudgetContext(accountCount, tx);
+    if (!ctx.withinBudget) {
+      throw new Error(
+        `Anggaran program melebihi batas 10% kas bebas (maksimum saat ini ${ctx.maxRecommendedAccounts} akun).`
+      );
+    }
+
+    const dev = await tx.user.findUnique({
+      where: { id: developerId },
+      include: { bankAccount: true },
+    });
+    if (!dev || dev.role !== UserRole.DEVELOPER) {
+      throw new Error(
+        "Hanya Pengembang Sistem yang dapat membuat program promosi."
+      );
+    }
+    if (!dev.bankAccount || !dev.bankAccount.isLocked) {
+      throw new Error(
+        "Kunci rekening Developer terlebih dahulu di Profil sebelum membuat program promosi."
+      );
+    }
+
+    const prefix = kind === "REACTIVATION" ? "PROMO-RE" : "PROMO";
+    const baseCode = `${prefix}-${new Date()
+      .toISOString()
+      .slice(0, 10)
+      .replace(/-/g, "")}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+    const perAccountCost = computePromoPerAccountCost(ctx.depositBankFee);
+    const totalEstimatedCost = accountCount * perAccountCost;
+    const needsSecond = totalEstimatedCost >= LARGE_WD_THRESHOLD;
+    const chunks = splitPromoIntoSubBatches(
+      accountCount,
+      PROMO_MAX_ACCOUNTS_PER_SUBBATCH
+    );
+
+    const parent = await tx.promoBatch.create({
+      data: {
+        code: baseCode,
+        kind,
+        parentBatchId: null,
+        subBatchIndex: 0,
+        subBatchTotal: chunks.length,
+        creatorId: developerId,
+        accountCount,
+        processedCount: 0,
+        perAccountCost,
+        totalEstimatedCost,
+        totalActualCost: 0,
+        companyFreeCashSnapshot: ctx.companyFreeCash,
+        wdReserveSnapshot: ctx.wdReserve,
+        budgetLimitSnapshot: ctx.budgetLimit10Pct,
+        budgetUsedBeforeSnapshot: ctx.activePromoUsed,
+        status: needsSecond
+          ? PromoBatchStatus.PENDING_SECOND_APPROVAL
+          : PromoBatchStatus.ACTIVE,
+        workerStatus: needsSecond ? "PENDING_APPROVAL" : "QUEUED",
+        requiresSecondApproval: needsSecond,
+        firstCheckedById: developerId,
+        firstCheckedAt: new Date(),
+        ...(!needsSecond
+          ? { approvedById: developerId, approvedAt: new Date() }
+          : {}),
+        idempotencyKey,
+      },
+    });
+
+    let offset = 0;
+    for (let idx = 0; idx < chunks.length; idx++) {
+      const chunkSize = chunks[idx];
+      const subIds = targetReactivateUserIds
+        ? targetReactivateUserIds.slice(offset, offset + chunkSize)
+        : undefined;
+      offset += chunkSize;
+
+      await tx.promoBatch.create({
+        data: {
+          code: `${baseCode}-S${idx + 1}`,
+          kind,
+          parentBatchId: parent.id,
+          subBatchIndex: idx + 1,
+          subBatchTotal: chunks.length,
+          creatorId: developerId,
+          accountCount: chunkSize,
+          processedCount: 0,
+          perAccountCost,
+          totalEstimatedCost: chunkSize * perAccountCost,
+          totalActualCost: 0,
+          companyFreeCashSnapshot: ctx.companyFreeCash,
+          wdReserveSnapshot: ctx.wdReserve,
+          budgetLimitSnapshot: ctx.budgetLimit10Pct,
+          budgetUsedBeforeSnapshot: ctx.activePromoUsed,
+          status: needsSecond
+            ? PromoBatchStatus.PENDING_SECOND_APPROVAL
+            : PromoBatchStatus.ACTIVE,
+          workerStatus: needsSecond ? "PENDING_APPROVAL" : "QUEUED",
+          targetUserIdsJson: subIds ? JSON.stringify(subIds) : null,
+          requiresSecondApproval: false,
+          firstCheckedById: developerId,
+          firstCheckedAt: new Date(),
+          ...(!needsSecond
+            ? { approvedById: developerId, approvedAt: new Date() }
+            : {}),
+          idempotencyKey: `${idempotencyKey}#sub-${idx + 1}`,
+        },
+      });
+    }
+
+    return {
+      alreadyProcessed: false as const,
+      batch: parent,
+      needsSecond,
+    };
+  });
+
+  if (txResult.alreadyProcessed) {
+    return { alreadyProcessed: true, batch: txResult.batch };
+  }
+
+  if (!txResult.needsSecond) {
+    if (runWorkerInline) {
+      await processPromoWorkerQueue();
+    } else {
+      kickPromoWorkerAsync();
+    }
+  }
+
+  const fresh = await prisma.promoBatch.findUniqueOrThrow({
+    where: { id: txResult.batch.id },
+  });
+  return { alreadyProcessed: false, batch: fresh };
 }
 
 export async function createPromoBatch(params: {
@@ -303,116 +803,115 @@ export async function createPromoBatch(params: {
   accountCount: number;
   idempotencyKey: string;
   kind?: "NEW" | "REACTIVATION";
+  runWorkerInline?: boolean;
 }) {
-  const { developerId, accountCount, idempotencyKey, kind = "NEW" } = params;
-  if (!Number.isInteger(accountCount) || accountCount < 1 || accountCount > 50) {
-    throw new Error("Jumlah akun per batch wajib 1 sampai 50.");
-  }
-
-  const existingIdem = await prisma.promoBatch.findUnique({
-    where: { idempotencyKey },
+  return createPromoBatchLocked({
+    developerId: params.developerId,
+    accountCount: params.accountCount,
+    idempotencyKey: params.idempotencyKey,
+    kind: params.kind ?? "NEW",
+    runWorkerInline: params.runWorkerInline,
   });
-  if (existingIdem) {
-    return { alreadyProcessed: true, batch: existingIdem };
-  }
+}
 
-  const ctx = await getPromoBudgetContext(accountCount);
-  if (!ctx.withinBudget) {
-    throw new Error(
-      `Anggaran promosi melebihi batas 10% kas bebas (maksimum saat ini ${ctx.maxRecommendedAccounts} akun).`
-    );
-  }
+export async function createReactivationPromoBatch(params: {
+  developerId: string;
+  accountIds?: string[];
+  idempotencyKey: string;
+  runWorkerInline?: boolean;
+}) {
+  const requestedIds = Array.isArray(params.accountIds)
+    ? params.accountIds.map(String).filter(Boolean).slice(0, PROMO_MAX_PROGRAM_ACCOUNTS)
+    : [];
 
-  const dev = await prisma.user.findUnique({
-    where: { id: developerId },
-    include: { bankAccount: true },
-  });
-  if (!dev || dev.role !== UserRole.DEVELOPER) {
-    throw new Error("Hanya Pengembang Sistem yang dapat membuat batch promosi.");
-  }
-  if (!dev.bankAccount || !dev.bankAccount.isLocked) {
-    throw new Error(
-      "Kunci rekening Developer terlebih dahulu di Profil sebelum membuat batch promosi."
-    );
-  }
-
-  const code = `PROMO-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto
-    .randomBytes(2)
-    .toString("hex")
-    .toUpperCase()}`;
-  const perAccountCost = computePromoPerAccountCost(ctx.depositBankFee);
-  const totalEstimatedCost = accountCount * perAccountCost;
-  const needsSecond = totalEstimatedCost >= LARGE_WD_THRESHOLD;
-
-  const batch = await prisma.promoBatch.create({
-    data: {
-      code,
-      kind,
-      creatorId: developerId,
-      accountCount,
-      perAccountCost,
-      totalEstimatedCost,
-      totalActualCost: 0,
-      companyFreeCashSnapshot: ctx.companyFreeCash,
-      wdReserveSnapshot: ctx.wdReserve,
-      budgetLimitSnapshot: ctx.budgetLimit10Pct,
-      budgetUsedBeforeSnapshot: ctx.activePromoUsed,
-      status: needsSecond
-        ? PromoBatchStatus.PENDING_SECOND_APPROVAL
-        : PromoBatchStatus.ACTIVE,
-      requiresSecondApproval: needsSecond,
-      firstCheckedById: developerId,
-      firstCheckedAt: new Date(),
-      ...(!needsSecond
-        ? { approvedById: developerId, approvedAt: new Date() }
-        : {}),
-      idempotencyKey,
+  const candidates = await prisma.user.findMany({
+    where: {
+      accountType: AccountType.PROMO,
+      ...(requestedIds.length > 0 ? { id: { in: requestedIds } } : {}),
+      cycles: {
+        some: { status: CycleStatus.RESET_AWAITING_DEPOSIT },
+      },
     },
+    take: PROMO_MAX_PROGRAM_ACCOUNTS,
+    orderBy: { createdAt: "asc" },
+    select: { id: true },
   });
 
-  if (!needsSecond) {
-    await activatePromoBatchInternal(batch.id, developerId, ctx.depositBankFee);
+  if (candidates.length === 0) {
+    throw new Error("Tidak ada akun promosi yang menunggu deposit reaktivasi.");
   }
 
-  const fresh = await prisma.promoBatch.findUniqueOrThrow({
-    where: { id: batch.id },
+  return createPromoBatchLocked({
+    developerId: params.developerId,
+    accountCount: candidates.length,
+    idempotencyKey: params.idempotencyKey,
+    kind: "REACTIVATION",
+    targetReactivateUserIds: candidates.map((c) => c.id),
+    runWorkerInline: params.runWorkerInline,
   });
-  return { alreadyProcessed: false, batch: fresh };
 }
 
 export async function approveSecondPromoBatch(params: {
   batchId: string;
   approverId: string;
+  runWorkerInline?: boolean;
 }) {
-  const { batchId, approverId } = params;
-  const batch = await prisma.promoBatch.findUnique({
-    where: { id: batchId },
+  const { batchId, approverId, runWorkerInline = false } = params;
+
+  const lockResult = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PROMO_BUDGET_LOCK_KEY})`;
+
+    const batch = await tx.promoBatch.findUnique({
+      where: { id: batchId },
+    });
+    if (!batch || batch.parentBatchId !== null) {
+      throw new Error("Program promosi tidak ditemukan.");
+    }
+    if (batch.status !== PromoBatchStatus.PENDING_SECOND_APPROVAL) {
+      throw new Error("Program promosi ini tidak menunggu persetujuan kedua.");
+    }
+    if (batch.firstCheckedById === approverId) {
+      throw new Error(
+        "Persetujuan kedua harus dilakukan oleh admin atau pengembang yang berbeda dari pembuat program."
+      );
+    }
+
+    const ctx = await getPromoBudgetContext(0, tx);
+    if (ctx.activePromoUsed > ctx.budgetLimit10Pct) {
+      throw new Error(
+        "Sisa anggaran promosi 10% sudah tidak mencukupi untuk menyetujui program ini."
+      );
+    }
+
+    const now = new Date();
+    await tx.promoBatch.update({
+      where: { id: batch.id },
+      data: {
+        status: PromoBatchStatus.ACTIVE,
+        workerStatus: "QUEUED",
+        approvedById: approverId,
+        approvedAt: now,
+      },
+    });
+    await tx.promoBatch.updateMany({
+      where: { parentBatchId: batch.id },
+      data: {
+        status: PromoBatchStatus.ACTIVE,
+        workerStatus: "QUEUED",
+        approvedById: approverId,
+        approvedAt: now,
+      },
+    });
+
+    return { batchId: batch.id };
   });
-  if (!batch) throw new Error("Batch promosi tidak ditemukan.");
-  if (batch.status !== PromoBatchStatus.PENDING_SECOND_APPROVAL) {
-    throw new Error("Batch promosi ini tidak menunggu persetujuan kedua.");
-  }
-  if (batch.firstCheckedById === approverId) {
-    throw new Error(
-      "Persetujuan kedua harus dilakukan oleh admin atau pengembang yang berbeda dari pembuat batch."
-    );
-  }
 
-  const ctx = await getPromoBudgetContext(batch.accountCount);
-  if (batch.totalEstimatedCost > ctx.remainingBudget + batch.totalEstimatedCost) {
-    throw new Error("Sisa anggaran promosi 10% sudah tidak mencukupi.");
+  if (runWorkerInline) {
+    await processPromoWorkerQueue();
+  } else {
+    kickPromoWorkerAsync();
   }
-
-  await prisma.promoBatch.update({
-    where: { id: batch.id },
-    data: {
-      approvedById: approverId,
-      approvedAt: new Date(),
-    },
-  });
-
-  await activatePromoBatchInternal(batch.id, approverId, ctx.depositBankFee);
-  return prisma.promoBatch.findUniqueOrThrow({ where: { id: batch.id } });
+  return prisma.promoBatch.findUniqueOrThrow({ where: { id: lockResult.batchId } });
 }
 
 export async function withdrawPromoBatch(params: {
@@ -459,7 +958,10 @@ export async function withdrawPromoBatch(params: {
 
   return prisma.$transaction(async (tx) => {
     const promoUsers = await tx.user.findMany({
-      where: { promoBatchId: batchId, accountType: AccountType.PROMO },
+      where: {
+        accountType: AccountType.PROMO,
+        OR: [{ promoBatchId: batchId }, { promoBatch: { parentBatchId: batchId } }],
+      },
       select: { id: true },
     });
     if (promoUsers.length === 0) {

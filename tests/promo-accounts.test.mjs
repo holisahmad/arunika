@@ -1,11 +1,17 @@
+import fs from "node:fs";
+import path from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  PROMO_MAX_ACCOUNTS_PER_BATCH,
+  PROMO_MAX_PROGRAM_ACCOUNTS,
   PROMO_MAX_BUDGET_RATIO,
   computePromoPerAccountCost,
   simulatePromoBudget,
   generateNaturalPromoIdentity,
   formatPromoBatchStatusLabel,
+  formatPromoWorkerStatusLabel,
+  splitPromoIntoSubBatches,
 } from "../src/lib/promo-helpers.ts";
 import { LEDGER_BUCKET_LABELS } from "../src/lib/ui-labels.ts";
 import {
@@ -92,4 +98,24 @@ test("Penarikan batch promosi >= Rp2.000.000 wajib maker-checker dua orang berbe
   if (secondActor.ok) {
     assert.equal(secondActor.step, "FINAL_APPROVE");
   }
+});
+
+test("Auto-split memecah total >25 menjadi sub-batch <=25 dan label worker berbahasa Indonesia", () => {
+  assert.equal(PROMO_MAX_ACCOUNTS_PER_BATCH, 25);
+  assert.equal(PROMO_MAX_PROGRAM_ACCOUNTS, 200);
+  assert.deepEqual(splitPromoIntoSubBatches(100), [25, 25, 25, 25]);
+  assert.deepEqual(splitPromoIntoSubBatches(60), [25, 25, 10]);
+  assert.equal(formatPromoWorkerStatusLabel("QUEUED", "ACTIVE"), "Dalam antrean");
+  assert.equal(formatPromoWorkerStatusLabel("RUNNING", "ACTIVE"), "Sedang berjalan");
+  assert.equal(formatPromoWorkerStatusLabel("FAILED", "ACTIVE"), "Sebagian gagal");
+  assert.equal(formatPromoWorkerStatusLabel("DONE", "ACTIVE"), "Selesai");
+  assert.equal(formatPromoWorkerStatusLabel("CANCELLED", "CANCELLED"), "Dibatalkan");
+
+  const svc = fs.readFileSync(
+    path.join(process.cwd(), "src/lib/promo-service.ts"),
+    "utf8"
+  );
+  assert.ok(svc.includes("pg_advisory_xact_lock"));
+  assert.ok(svc.includes("pg_try_advisory_lock"));
+  assert.ok(svc.includes("cancelPromoProgram"));
 });

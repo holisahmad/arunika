@@ -307,9 +307,15 @@ model PromoBatch {
   id                       String           @id @default(cuid())
   code                     String           @unique
   kind                     String           @default("NEW")
+  parentBatchId            String?
+  parentBatch              PromoBatch?      @relation("PromoSubBatches", fields: [parentBatchId], references: [id], onDelete: Cascade)
+  subBatches               PromoBatch[]     @relation("PromoSubBatches")
+  subBatchIndex            Int              @default(0)
+  subBatchTotal            Int              @default(1)
   creatorId                String
   creator                  User             @relation("PromoBatchCreator", fields: [creatorId], references: [id])
   accountCount             Int
+  processedCount           Int              @default(0)
   perAccountCost           Int
   totalEstimatedCost       Int
   totalActualCost          Int              @default(0)
@@ -318,6 +324,9 @@ model PromoBatch {
   budgetLimitSnapshot      Int
   budgetUsedBeforeSnapshot Int
   status                   PromoBatchStatus @default(ACTIVE)
+  workerStatus             String           @default("DONE")
+  failureReason            String?
+  targetUserIdsJson        String?
   requiresSecondApproval   Boolean          @default(false)
   firstCheckedById         String?
   firstCheckedBy           User?            @relation("PromoBatchFirstChecker", fields: [firstCheckedById], references: [id])
@@ -334,6 +343,8 @@ model PromoBatch {
 
   @@index([status, createdAt])
   @@index([creatorId])
+  @@index([parentBatchId, subBatchIndex])
+  @@index([workerStatus, createdAt])
 }
 
 model LedgerTransaction {

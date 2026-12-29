@@ -4,6 +4,25 @@ import { LARGE_WD_THRESHOLD } from "./anti-fraud";
 
 export const PROMO_MAX_BUDGET_RATIO = 0.1; // 10% dari kas bebas setelah cadangan WD
 export const PROMO_MAX_UNIQUE_CODE_ESTIMATE = 999;
+export const PROMO_MAX_ACCOUNTS_PER_BATCH = 25;
+export const PROMO_MAX_ACCOUNTS_PER_SUBBATCH = 25;
+export const PROMO_MAX_PROGRAM_ACCOUNTS = 200;
+
+export function splitPromoIntoSubBatches(
+  totalAccounts: number,
+  chunkSize = PROMO_MAX_ACCOUNTS_PER_SUBBATCH
+): number[] {
+  const safeTotal = Math.max(0, Math.floor(totalAccounts));
+  const safeChunk = Math.max(1, Math.floor(chunkSize));
+  const chunks: number[] = [];
+  let remaining = safeTotal;
+  while (remaining > 0) {
+    const take = Math.min(remaining, safeChunk);
+    chunks.push(take);
+    remaining -= take;
+  }
+  return chunks;
+}
 
 const FIRST_NAMES = [
   "Adi", "Agung", "Ahmad", "Aisyah", "Andi", "Angga", "Anisa", "Arif", "Ayu", "Bagas",
@@ -149,4 +168,21 @@ export function formatPromoBatchStatusLabel(status?: string | null): string {
   if (status === "COMPLETED") return "Selesai";
   if (status === "CANCELLED") return "Dibatalkan";
   return "Status Batch";
+}
+
+export function formatPromoWorkerStatusLabel(
+  workerStatus?: string | null,
+  batchStatus?: string | null
+): string {
+  if (batchStatus === "CANCELLED" || workerStatus === "CANCELLED") {
+    return "Dibatalkan";
+  }
+  if (batchStatus === "PENDING_SECOND_APPROVAL" || workerStatus === "PENDING_APPROVAL") {
+    return "Menunggu persetujuan kedua";
+  }
+  if (workerStatus === "QUEUED") return "Dalam antrean";
+  if (workerStatus === "RUNNING") return "Sedang berjalan";
+  if (workerStatus === "FAILED") return "Sebagian gagal";
+  if (workerStatus === "DONE") return "Selesai";
+  return formatPromoBatchStatusLabel(batchStatus);
 }

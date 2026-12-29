@@ -2,7 +2,6 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   CycleStatus,
-  DepositStatus,
   Prisma,
   PromoBatchStatus,
   UserRole,
@@ -13,15 +12,19 @@ import { requireRole } from "@/lib/auth";
 import {
   approveSecondPromoBatch,
   approveSecondPromoBatchWd,
+  cancelPromoProgram,
   createPromoBatch,
+  createReactivationPromoBatch,
   getPromoBudgetContext,
+  kickPromoWorkerAsync,
+  processPromoWorkerQueue,
+  retryPromoBatchActivation,
   withdrawPromoBatch,
 } from "@/lib/promo-service";
-import { approveDepositAndPlaceSlot } from "@/lib/matrix-engine";
-import { calculateDepositBreakdown } from "@/lib/matrix-math";
 import {
-  computePromoPerAccountCost,
+  PROMO_MAX_PROGRAM_ACCOUNTS,
   formatPromoBatchStatusLabel,
+  formatPromoWorkerStatusLabel,
 } from "@/lib/promo-helpers";
 import { maskAccountNumber } from "@/lib/dashboard-helpers";
 
@@ -48,7 +51,7 @@ export async function GET(request: NextRequest) {
 
   const sp = request.nextUrl.searchParams;
   const requestedCount = Math.min(
-    50,
+    PROMO_MAX_PROGRAM_ACCOUNTS,
     Math.max(1, Number(sp.get("requestedCount") ?? 1) || 1)
   );
   const q = (sp.get("q") ?? "").trim();
@@ -59,48 +62,97 @@ export async function GET(request: NextRequest) {
 
   const isDeveloper = auth.session.role === UserRole.DEVELOPER;
 
-  const [budgetContext, batches, pendingSecondWds] = await Promise.all([
-    getPromoBudgetContext(requestedCount),
-    prisma.promoBatch.findMany({
-      where: isDeveloper
-        ? undefined
-        : { status: PromoBatchStatus.PENDING_SECOND_APPROVAL },
-      orderBy: { createdAt: "desc" },
-      take: 30,
-      include: {
-        creator: { select: { username: true } },
-        approvedBy: { select: { username: true } },
-      },
-    }),
-    prisma.withdrawal.findMany({
-      where: {
-        promoBatchId: { not: null },
-        status: WithdrawalStatus.PENDING,
-      },
-      orderBy: { createdAt: "desc" },
-      take: 20,
-      select: {
-        id: true,
-        promoBatchId: true,
-        grossAmount: true,
-        feeAmount: true,
-        bankFee: true,
-        netAmount: true,
-        bankSnapshotJson: true,
-        firstCheckedById: true,
-        createdAt: true,
-        user: { select: { username: true } },
-      },
-    }),
-  ]);
+  const [budgetContext, batches, pendingSecondWds, totalStage1OpenSlots, promoStage1OpenSlots] =
+    await Promise.all([
+      getPromoBudgetContext(requestedCount),
+      prisma.promoBatch.findMany({
+        where: {
+          parentBatchId: null,
+          ...(isDeveloper
+            ? {}
+            : { status: PromoBatchStatus.PENDING_SECOND_APPROVAL }),
+        },
+        orderBy: { createdAt: "desc" },
+        take: 30,
+        include: {
+          creator: { select: { username: true } },
+          approvedBy: { select: { username: true } },
+          subBatches: {
+            orderBy: { subBatchIndex: "asc" },
+            select: {
+              id: true,
+              code: true,
+              subBatchIndex: true,
+              accountCount: true,
+              processedCount: true,
+              totalEstimatedCost: true,
+              totalActualCost: true,
+              status: true,
+              workerStatus: true,
+              failureReason: true,
+              activatedAt: true,
+            },
+          },
+        },
+      }),
+      prisma.withdrawal.findMany({
+        where: {
+          promoBatchId: { not: null },
+          status: WithdrawalStatus.PENDING,
+        },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+        select: {
+          id: true,
+          promoBatchId: true,
+          grossAmount: true,
+          feeAmount: true,
+          bankFee: true,
+          netAmount: true,
+          bankSnapshotJson: true,
+          firstCheckedById: true,
+          createdAt: true,
+          user: { select: { username: true } },
+        },
+      }),
+      prisma.matrixSlot.count({ where: { stage: 1, isFull: false } }),
+      prisma.matrixSlot.count({
+        where: {
+          stage: 1,
+          isFull: false,
+          cycle: { user: { accountType: "PROMO" } },
+        },
+      }),
+    ]);
 
   const batchIds = batches.map((b) => b.id);
+  const subBatchParentMap = new Map<string, string>();
+  const allBatchIdsForWallet: string[] = [];
+  for (const b of batches) {
+    allBatchIdsForWallet.push(b.id);
+    subBatchParentMap.set(b.id, b.id);
+    for (const s of b.subBatches) {
+      allBatchIdsForWallet.push(s.id);
+      subBatchParentMap.set(s.id, b.id);
+    }
+  }
+
+  // Resume otomatis worker bila ada program aktif yang tertinggal antrean pasca-restart
+  const hasActiveWorkerWork = batches.some(
+    (b) =>
+      b.status === PromoBatchStatus.ACTIVE &&
+      (b.workerStatus === "QUEUED" || b.workerStatus === "RUNNING")
+  );
+  if (hasActiveWorkerWork) {
+    kickPromoWorkerAsync();
+  }
+
   const promoWallets =
-    isDeveloper && batchIds.length > 0
+    isDeveloper && allBatchIdsForWallet.length > 0
       ? await prisma.user.findMany({
           where: {
             accountType: "PROMO",
-            promoBatchId: { in: batchIds },
+            promoBatchId: { in: allBatchIdsForWallet },
           },
           select: {
             promoBatchId: true,
@@ -117,9 +169,10 @@ export async function GET(request: NextRequest) {
   const batchWithdrawableMap = new Map<string, number>();
   for (const row of promoWallets) {
     if (!row.promoBatchId || !row.wallet) continue;
-    const prev = batchWithdrawableMap.get(row.promoBatchId) ?? 0;
+    const rootId = subBatchParentMap.get(row.promoBatchId) ?? row.promoBatchId;
+    const prev = batchWithdrawableMap.get(rootId) ?? 0;
     batchWithdrawableMap.set(
-      row.promoBatchId,
+      rootId,
       prev + row.wallet.referralBalance + row.wallet.cycleWithdrawableBalance
     );
   }
@@ -235,16 +288,29 @@ export async function GET(request: NextRequest) {
     role: auth.session.role,
     actorId: auth.session.userId,
     budgetContext,
+    fifoDominance: {
+      totalStage1OpenSlots,
+      promoStage1OpenSlots,
+      promoSharePct:
+        totalStage1OpenSlots > 0
+          ? Math.round((promoStage1OpenSlots / totalStage1OpenSlots) * 100)
+          : 0,
+    },
     batches: batches.map((b) => ({
       id: b.id,
       code: b.code,
       kind: b.kind,
       accountCount: b.accountCount,
+      processedCount: b.processedCount,
+      subBatchTotal: b.subBatchTotal,
       perAccountCost: b.perAccountCost,
       totalEstimatedCost: b.totalEstimatedCost,
       totalActualCost: b.totalActualCost,
       status: b.status,
       statusLabel: formatPromoBatchStatusLabel(b.status),
+      workerStatus: b.workerStatus,
+      workerStatusLabel: formatPromoWorkerStatusLabel(b.workerStatus, b.status),
+      failureReason: b.failureReason,
       requiresSecondApproval: b.requiresSecondApproval,
       firstCheckedById: b.firstCheckedById,
       creatorUsername: b.creator.username,
@@ -252,6 +318,20 @@ export async function GET(request: NextRequest) {
       withdrawableTotal: batchWithdrawableMap.get(b.id) ?? 0,
       createdAt: b.createdAt.toISOString(),
       activatedAt: b.activatedAt?.toISOString() ?? null,
+      subBatches: b.subBatches.map((s) => ({
+        id: s.id,
+        code: s.code,
+        subBatchIndex: s.subBatchIndex,
+        accountCount: s.accountCount,
+        processedCount: s.processedCount,
+        totalEstimatedCost: s.totalEstimatedCost,
+        totalActualCost: s.totalActualCost,
+        status: s.status,
+        workerStatus: s.workerStatus,
+        workerStatusLabel: formatPromoWorkerStatusLabel(s.workerStatus, s.status),
+        failureReason: s.failureReason,
+        activatedAt: s.activatedAt?.toISOString() ?? null,
+      })),
     })),
     pendingSecondWds: pendingSecondWds.map((w) => ({
       id: w.id,
@@ -303,6 +383,7 @@ export async function POST(request: NextRequest) {
       const batch = await approveSecondPromoBatch({
         batchId,
         approverId: auth.session.userId,
+        runWorkerInline: Boolean(body.runWorkerInline),
       });
       await prisma.auditLog.create({
         data: {
@@ -358,7 +439,7 @@ export async function POST(request: NextRequest) {
 
     if (action === "SIMULATE") {
       const accountCount = Math.min(
-        50,
+        PROMO_MAX_PROGRAM_ACCOUNTS,
         Math.max(1, Number(body.accountCount ?? 1) || 1)
       );
       const budgetContext = await getPromoBudgetContext(accountCount);
@@ -376,6 +457,7 @@ export async function POST(request: NextRequest) {
         accountCount,
         idempotencyKey,
         kind: "NEW",
+        runWorkerInline: Boolean(body.runWorkerInline),
       });
 
       if (!result.alreadyProcessed) {
@@ -387,6 +469,7 @@ export async function POST(request: NextRequest) {
               batchId: result.batch.id,
               code: result.batch.code,
               accountCount: result.batch.accountCount,
+              subBatchTotal: result.batch.subBatchTotal,
               status: result.batch.status,
               totalEstimatedCost: result.batch.totalEstimatedCost,
             }),
@@ -397,156 +480,100 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, ...result });
     }
 
+    if (action === "RETRY_ACTIVATION" || action === "RETRY_SUBBATCH") {
+      const batchId = String(body.batchId ?? "").trim();
+      if (!batchId) {
+        return NextResponse.json(
+          { error: "ID batch atau sub-batch promosi wajib diisi." },
+          { status: 400 }
+        );
+      }
+      const result = await retryPromoBatchActivation({
+        batchId,
+        actorId: auth.session.userId,
+      });
+      await prisma.auditLog.create({
+        data: {
+          actorId: auth.session.userId,
+          action: "PROMO_BATCH_RETRY_ACTIVATION",
+          metadataJson: JSON.stringify({
+            batchId: result.batch.id,
+            code: result.batch.code,
+            totalActualCost: result.batch.totalActualCost,
+            workerStatus: result.batch.workerStatus,
+          }),
+        },
+      });
+      return NextResponse.json({ ok: true, ...result });
+    }
+
+    if (action === "CANCEL_PROGRAM") {
+      const batchId = String(body.batchId ?? "").trim();
+      if (!batchId) {
+        return NextResponse.json(
+          { error: "ID program promosi wajib diisi." },
+          { status: 400 }
+        );
+      }
+      const batch = await cancelPromoProgram({
+        batchId,
+        actorId: auth.session.userId,
+        reason: typeof body.reason === "string" ? body.reason : undefined,
+      });
+      await prisma.auditLog.create({
+        data: {
+          actorId: auth.session.userId,
+          action: "PROMO_PROGRAM_CANCELLED",
+          metadataJson: JSON.stringify({
+            batchId: batch.id,
+            code: batch.code,
+            totalActualCost: batch.totalActualCost,
+          }),
+        },
+      });
+      return NextResponse.json({ ok: true, batch });
+    }
+
+    if (action === "RESUME_WORKER") {
+      const workerResult = await processPromoWorkerQueue();
+      return NextResponse.json({ ok: true, workerResult });
+    }
+
     if (action === "CREATE_REACTIVATION_BATCH") {
       const idempotencyKey =
         String(body.idempotencyKey ?? "").trim() ||
         `promo-reactivate-${crypto.randomUUID()}`;
-      const existingIdem = await prisma.promoBatch.findUnique({
-        where: { idempotencyKey },
-      });
-      if (existingIdem) {
-        return NextResponse.json({
-          ok: true,
-          alreadyProcessed: true,
-          batch: existingIdem,
-        });
-      }
-
       const requestedIds = Array.isArray(body.accountIds)
-        ? body.accountIds.map(String).filter(Boolean).slice(0, 50)
+        ? body.accountIds
+            .map(String)
+            .filter(Boolean)
+            .slice(0, PROMO_MAX_PROGRAM_ACCOUNTS)
         : [];
 
-      const candidates = await prisma.user.findMany({
-        where: {
-          accountType: "PROMO",
-          ...(requestedIds.length > 0 ? { id: { in: requestedIds } } : {}),
-          cycles: {
-            some: { status: CycleStatus.RESET_AWAITING_DEPOSIT },
-          },
-        },
-        take: 50,
-        orderBy: { createdAt: "asc" },
-        select: {
-          id: true,
-          cycles: {
-            where: { status: CycleStatus.RESET_AWAITING_DEPOSIT },
-            orderBy: { cycleNumber: "desc" },
-            take: 1,
-            select: { cycleNumber: true },
-          },
-        },
+      const result = await createReactivationPromoBatch({
+        developerId: auth.session.userId,
+        accountIds: requestedIds,
+        idempotencyKey,
+        runWorkerInline: Boolean(body.runWorkerInline),
       });
 
-      if (candidates.length === 0) {
-        return NextResponse.json(
-          { error: "Tidak ada akun promosi yang menunggu deposit reaktivasi." },
-          { status: 400 }
-        );
-      }
-
-      const ctx = await getPromoBudgetContext(candidates.length);
-      if (!ctx.withinBudget) {
-        return NextResponse.json(
-          {
-            error: `Anggaran reaktivasi melebihi batas 10% kas bebas (maksimum ${ctx.maxRecommendedAccounts} akun saat ini).`,
-          },
-          { status: 400 }
-        );
-      }
-
-      const perAccountCost = computePromoPerAccountCost(ctx.depositBankFee);
-      const code = `PROMO-RE-${new Date()
-        .toISOString()
-        .slice(0, 10)
-        .replace(/-/g, "")}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
-
-      const batch = await prisma.promoBatch.create({
-        data: {
-          code,
-          kind: "REACTIVATION",
-          creatorId: auth.session.userId,
-          accountCount: candidates.length,
-          perAccountCost,
-          totalEstimatedCost: candidates.length * perAccountCost,
-          totalActualCost: 0,
-          companyFreeCashSnapshot: ctx.companyFreeCash,
-          wdReserveSnapshot: ctx.wdReserve,
-          budgetLimitSnapshot: ctx.budgetLimit10Pct,
-          budgetUsedBeforeSnapshot: ctx.activePromoUsed,
-          status: PromoBatchStatus.ACTIVE,
-          requiresSecondApproval: false,
-          firstCheckedById: auth.session.userId,
-          firstCheckedAt: new Date(),
-          approvedById: auth.session.userId,
-          approvedAt: new Date(),
-          idempotencyKey,
-        },
-      });
-
-      let actualTotalCost = 0;
-      for (const c of candidates) {
-        const nextCycle = c.cycles[0]?.cycleNumber ?? 2;
-        const uniqueCode = crypto.randomInt(100, 999);
-        const bd = calculateDepositBreakdown(uniqueCode, ctx.depositBankFee);
-        actualTotalCost += bd.totalAmount;
-
-        const dep = await prisma.deposit.create({
+      if (!result.alreadyProcessed) {
+        await prisma.auditLog.create({
           data: {
-            userId: c.id,
-            cycleNumber: nextCycle,
-            baseAmount: bd.baseAmount,
-            activationFee: bd.activationFee,
-            bankFee: bd.bankFee,
-            uniqueCode: bd.uniqueCode,
-            totalAmount: bd.totalAmount,
-            paymentMethod: "PROMO_INTERNAL",
-            provider: "internal",
-            gatewayStatus: "PAID",
-            fundingSource: "COMPANY_PROMO",
-            promoBatchId: batch.id,
-            proofImageUrl: "",
-            status: DepositStatus.PENDING,
-          },
-          select: { id: true },
-        });
-
-        await approveDepositAndPlaceSlot(dep.id, auth.session.userId, {
-          idempotent: true,
-          gatewayPaidAt: new Date(),
-          gatewaySummary: {
-            fundingSource: "COMPANY_PROMO",
-            promoBatchId: batch.id,
-            reactivation: true,
+            actorId: auth.session.userId,
+            action: "PROMO_REACTIVATION_BATCH",
+            metadataJson: JSON.stringify({
+              batchId: result.batch.id,
+              code: result.batch.code,
+              accountCount: result.batch.accountCount,
+              status: result.batch.status,
+              totalActualCost: result.batch.totalActualCost,
+            }),
           },
         });
       }
 
-      const fresh = await prisma.promoBatch.update({
-        where: { id: batch.id },
-        data: {
-          totalActualCost: actualTotalCost,
-          activatedAt: new Date(),
-        },
-      });
-
-      await prisma.auditLog.create({
-        data: {
-          actorId: auth.session.userId,
-          action: "PROMO_REACTIVATION_BATCH",
-          metadataJson: JSON.stringify({
-            batchId: fresh.id,
-            code: fresh.code,
-            accountCount: fresh.accountCount,
-            totalActualCost: fresh.totalActualCost,
-          }),
-        },
-      });
-
-      return NextResponse.json({
-        ok: true,
-        alreadyProcessed: false,
-        batch: fresh,
-      });
+      return NextResponse.json({ ok: true, ...result });
     }
 
     if (action === "WITHDRAW_BATCH") {
