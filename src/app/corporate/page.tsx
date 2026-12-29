@@ -584,6 +584,24 @@ export default function CorporatePortalPage() {
             <span className="text-xs text-zinc-500">
               Hak akses: {roleSummary[role] || "Operasional korporat"}
             </span>
+            {(role === "COMPANY_MAIN" ||
+              role === "ADMIN_MEMBER" ||
+              role === "DEVELOPER") && (
+              <>
+                <Link
+                  href="/corporate/finance"
+                  className="inline-flex items-center min-h-[38px] px-3.5 py-1.5 rounded-xl bg-zinc-900 text-white text-xs font-semibold hover:bg-zinc-800 transition"
+                >
+                  Panel Keuangan
+                </Link>
+                <Link
+                  href="/marketing"
+                  className="inline-flex items-center min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#DC2626] text-white text-xs font-semibold hover:bg-[#991B1B] transition"
+                >
+                  Materi Presentasi
+                </Link>
+              </>
+            )}
           </div>
           {(role === "ADMIN_MEMBER" || role === "DEVELOPER") && (
             <nav

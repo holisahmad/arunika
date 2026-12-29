@@ -22,11 +22,18 @@ interface AdminEbookItem {
   synopsis: string;
   isActive: boolean;
   isStarter: boolean;
+  isShareable?: boolean;
   coverUrl?: string | null;
   pageCount: number;
+  previewMaxPages?: number;
   processStatus: "PROCESSING" | "READY" | "FAILED";
   processError?: string | null;
   uniqueReaders?: number;
+  shareSummary?: {
+    linksCount: number;
+    viewsCount: number;
+    ctaClickCount: number;
+  };
 }
 
 interface RankingRow {
@@ -240,7 +247,7 @@ export default function CorporateEbooksPage() {
 
   async function executeAdminAction(
     id: string,
-    action: "TOGGLE_ACTIVE" | "TOGGLE_STARTER" | "RETRY_CONVERT"
+    action: "TOGGLE_ACTIVE" | "TOGGLE_STARTER" | "TOGGLE_SHAREABLE" | "RETRY_CONVERT"
   ) {
     const target = ebooks.find((item) => item.id === id);
     const bookTitle = target?.title ? `"${target.title}"` : "eBook ini";
@@ -275,6 +282,11 @@ export default function CorporateEbooksPage() {
       successMsg = nextActive
         ? `eBook ${bookTitle} kini berstatus Aktif di katalog.`
         : `eBook ${bookTitle} kini berstatus Nonaktif dari katalog.`;
+    } else if (action === "TOGGLE_SHAREABLE") {
+      const nextShareable = target ? !target.isShareable : true;
+      successMsg = nextShareable
+        ? `Pratinjau terbatas eBook ${bookTitle} kini diizinkan untuk dibagikan member.`
+        : `Izin bagikan pratinjau eBook ${bookTitle} telah dimatikan.`;
     }
 
     setToast({
@@ -603,9 +615,17 @@ export default function CorporateEbooksPage() {
                             <Badge tone="netral">Nonaktif</Badge>
                           )}
                           {book.isStarter && <Badge tone="tahap">Starter</Badge>}
+                          <Badge tone={book.isShareable ? "aktif" : "netral"}>
+                            {book.isShareable ? "Boleh Dibagikan" : "Pratinjau Terkunci"}
+                          </Badge>
                           <span className="text-[11px] font-mono text-zinc-500 tabular-nums">
                             {book.pageCount > 0 ? `${book.pageCount} hal` : "Menunggu"}
                           </span>
+                          {book.shareSummary && book.shareSummary.linksCount > 0 && (
+                            <span className="text-[11px] text-zinc-500">
+                              · {book.shareSummary.linksCount} tautan · {book.shareSummary.viewsCount} dilihat · {book.shareSummary.ctaClickCount} CTA
+                            </span>
+                          )}
                         </div>
                         {book.processStatus === "FAILED" && book.processError && (
                           <div className="text-[11px] text-[#DC2626]">
@@ -684,6 +704,34 @@ export default function CorporateEbooksPage() {
                             }
                           >
                             {book.isActive ? "Nonaktifkan" : "Aktifkan"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant={book.isShareable ? "primary" : "soft"}
+                            onClick={() =>
+                              setConfirmState({
+                                open: true,
+                                title: book.isShareable
+                                  ? `Matikan Izin Bagikan "${book.title}"?`
+                                  : `Izinkan Bagikan Pratinjau "${book.title}"?`,
+                                description: book.isShareable
+                                  ? "Seluruh tautan pratinjau publik untuk eBook ini akan langsung berhenti dapat diakses."
+                                  : `Member yang berhak akan dapat membagikan pratinjau terbatas (${book.previewMaxPages || 1} halaman pertama) selama 7 hari.`,
+                                confirmLabel: book.isShareable
+                                  ? "Matikan Bagikan"
+                                  : "Izinkan Bagikan",
+                                variant: book.isShareable ? "danger" : "primary",
+                                onConfirm: async () => {
+                                  setConfirmState(null);
+                                  await executeAdminAction(
+                                    book.id,
+                                    "TOGGLE_SHAREABLE"
+                                  );
+                                },
+                              })
+                            }
+                          >
+                            {book.isShareable ? "Matikan Bagikan" : "Izinkan Bagikan"}
                           </Button>
                           <Link
                             href={`/ebooks/${book.id}/read`}

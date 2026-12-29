@@ -2,8 +2,9 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { BookOpen, Eye, Search } from "lucide-react";
+import { BookOpen, Copy, Eye, MessageCircle, Search, Share2, Trash2, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { ActionToast } from "@/components/ActionToast";
 import { Card, DarkCard } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -28,6 +29,15 @@ interface EbookItem {
   lastPageReached?: number;
   maxPercent?: number;
   lastReadAt?: string | null;
+  isShareable?: boolean;
+  previewMaxPages?: number;
+  activePreviewLink?: {
+    expiresAt: string;
+    remainingDays: number;
+    viewsCount: number;
+    maxPageSeen: number;
+    ctaClickCount: number;
+  } | null;
 }
 
 interface AccessContext {
@@ -58,6 +68,11 @@ export default function EbooksPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<"default" | "popular" | "title">("default");
   const [brokenCovers, setBrokenCovers] = useState<Record<string, boolean>>({});
+  const [shareBook, setShareBook] = useState<EbookItem | null>(null);
+  const [shareSubmitting, setShareSubmitting] = useState(false);
+  const [generatedShareUrl, setGeneratedShareUrl] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState("");
+  const [toastType, setToastType] = useState<"success" | "error">("success");
   const [userInfo, setUserInfo] = useState<{
     username?: string;
     fullName?: string;
@@ -513,16 +528,38 @@ export default function EbooksPage() {
                       </Badge>
                     )
                   ) : (
-                    <Link
-                      href={readHref}
-                      className="inline-flex items-center justify-center w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 active:bg-red-200/70 text-[#991B1B] border border-red-100 text-xs font-semibold transition"
-                    >
-                      {pct >= 80
-                        ? "Baca Lagi"
-                        : lastPage > 1
-                        ? "Lanjutkan Membaca"
-                        : "Baca"}
-                    </Link>
+                    <div className="space-y-2">
+                      <Link
+                        href={readHref}
+                        className="inline-flex items-center justify-center w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 active:bg-red-200/70 text-[#991B1B] border border-red-100 text-xs font-semibold transition"
+                      >
+                        {pct >= 80
+                          ? "Baca Lagi"
+                          : lastPage > 1
+                          ? "Lanjutkan Membaca"
+                          : "Baca"}
+                      </Link>
+                      {!isAdminView &&
+                        (book.isShareable ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShareBook(book);
+                              setGeneratedShareUrl(null);
+                            }}
+                            className="inline-flex items-center justify-center gap-1.5 w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white hover:bg-zinc-50 text-zinc-700 text-xs font-semibold transition"
+                          >
+                            <Share2 className="w-3.5 h-3.5" />
+                            {book.activePreviewLink
+                              ? `Kelola Pratinjau (${book.activePreviewLink.viewsCount}x dilihat)`
+                              : "Bagikan Pratinjau"}
+                          </button>
+                        ) : (
+                          <div className="text-[11px] text-zinc-400 text-center px-1">
+                            Belum diizinkan admin untuk dibagikan
+                          </div>
+                        ))}
+                    </div>
                   )}
                 </Card>
               );
@@ -530,6 +567,182 @@ export default function EbooksPage() {
           </div>
         )}
       </div>
+
+      <ActionToast
+        message={toastMsg || null}
+        type={toastType}
+        onDone={() => setToastMsg("")}
+      />
+
+      {shareBook && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Bagikan pratinjau ${shareBook.title}`}
+          className="fixed inset-0 z-[70] flex items-end md:items-center justify-center bg-black/55 backdrop-blur-[2px] p-0 md:p-4"
+        >
+          <div className="w-full md:max-w-lg max-h-[92dvh] overflow-y-auto bg-white rounded-t-3xl md:rounded-2xl border border-zinc-200 shadow-2xl p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#991B1B]">
+                  PRATINJAU TERBATAS ({shareBook.previewMaxPages || 1} HALAMAN)
+                </div>
+                <h2 className="font-heading font-bold text-base text-zinc-900 mt-0.5">
+                  {shareBook.title}
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup modal bagikan pratinjau"
+                onClick={() => setShareBook(null)}
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-zinc-600 leading-relaxed">
+              Penerima dapat membaca maksimal{" "}
+              <strong>{shareBook.previewMaxPages || 1} halaman pertama</strong>{" "}
+              ber-watermark tanpa login selama 7 hari, lalu diarahkan mendaftar
+              melalui tautan referral Anda.
+            </p>
+
+            {shareBook.activePreviewLink && (
+              <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-zinc-800">
+                    Tautan Aktif Saat Ini
+                  </span>
+                  <Badge tone="aktif">
+                    Sisa {shareBook.activePreviewLink.remainingDays} hari
+                  </Badge>
+                </div>
+                <div className="grid grid-cols-3 gap-2 pt-1 text-center">
+                  <div className="rounded-lg bg-white border border-zinc-200 p-2">
+                    <div className="text-[10px] text-zinc-500">Dilihat</div>
+                    <div className="font-mono font-bold text-sm text-zinc-900">
+                      {shareBook.activePreviewLink.viewsCount}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-white border border-zinc-200 p-2">
+                    <div className="text-[10px] text-zinc-500">Hal. Terjauh</div>
+                    <div className="font-mono font-bold text-sm text-zinc-900">
+                      {shareBook.activePreviewLink.maxPageSeen}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-white border border-zinc-200 p-2">
+                    <div className="text-[10px] text-zinc-500">Klik CTA</div>
+                    <div className="font-mono font-bold text-sm text-zinc-900">
+                      {shareBook.activePreviewLink.ctaClickCount}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {generatedShareUrl && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 space-y-2.5">
+                <div className="text-xs font-bold text-emerald-900">
+                  Tautan Pratinjau Siap Dibagikan (Berlaku 7 Hari)
+                </div>
+                <div className="rounded-lg bg-white border border-emerald-200 px-3 py-2 font-mono text-[11px] text-zinc-800 break-all">
+                  {generatedShareUrl}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(generatedShareUrl);
+                        setToastType("success");
+                        setToastMsg("Tautan pratinjau disalin.");
+                      } catch {
+                        setToastType("error");
+                        setToastMsg("Gagal menyalin tautan.");
+                      }
+                    }}
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    Salin Tautan
+                  </Button>
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(
+                      `Halo, saya ingin berbagi pratinjau eBook "${shareBook.title}" di Arunika (${shareBook.previewMaxPages || 1} halaman pertama gratis):\n${generatedShareUrl}`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    Bagikan WhatsApp
+                  </a>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Button
+                fullWidth={!shareBook.activePreviewLink}
+                disabled={shareSubmitting}
+                onClick={async () => {
+                  setShareSubmitting(true);
+                  try {
+                    const r = await fetch(`/api/ebooks/${shareBook.id}/preview-link`, {
+                      method: "POST",
+                    });
+                    const d = await r.json().catch(() => ({}));
+                    if (!r.ok || !d.previewPath) {
+                      setToastType("error");
+                      setToastMsg(d.error || "Gagal membuat tautan pratinjau.");
+                      return;
+                    }
+                    const full = `${window.location.origin}${d.previewPath}`;
+                    setGeneratedShareUrl(full);
+                    setToastType("success");
+                    setToastMsg("Tautan pratinjau baru dibuat (tautan lama dicabut).");
+                    await loadCatalog();
+                  } finally {
+                    setShareSubmitting(false);
+                  }
+                }}
+              >
+                <Share2 className="w-4 h-4" />
+                {shareBook.activePreviewLink
+                  ? "Buat Tautan Baru (Ganti Lama)"
+                  : "Buat Tautan Pratinjau 7 Hari"}
+              </Button>
+
+              {shareBook.activePreviewLink && (
+                <Button
+                  variant="danger"
+                  disabled={shareSubmitting}
+                  onClick={async () => {
+                    setShareSubmitting(true);
+                    try {
+                      const r = await fetch(`/api/ebooks/${shareBook.id}/preview-link`, {
+                        method: "DELETE",
+                      });
+                      if (r.ok) {
+                        setGeneratedShareUrl(null);
+                        setToastType("success");
+                        setToastMsg("Tautan pratinjau telah dicabut.");
+                        await loadCatalog();
+                        setShareBook(null);
+                      }
+                    } finally {
+                      setShareSubmitting(false);
+                    }
+                  }}
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Cabut Tautan
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }

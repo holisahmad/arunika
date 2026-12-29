@@ -237,6 +237,39 @@ export async function PATCH(
     }
   }
 
+  if (action === "TOGGLE_SHAREABLE") {
+    const nextShareable = !ebook.isShareable;
+    if (nextShareable) {
+      const manifest = getEbookManifest(ebook.filePath);
+      if (!ebook.isActive || !manifest || manifest.pageCount < 1) {
+        return NextResponse.json(
+          {
+            error:
+              "eBook harus aktif dan selesai dikonversi ke WebP sebelum diizinkan dibagikan.",
+          },
+          { status: 400 }
+        );
+      }
+    }
+    const updated = await prisma.ebook.update({
+      where: { id },
+      data: { isShareable: nextShareable },
+      select: {
+        id: true,
+        title: true,
+        isActive: true,
+        isStarter: true,
+        isShareable: true,
+      },
+    });
+    await recordAuditLog({
+      actorId: auth.session.userId,
+      action: nextShareable ? "ALLOW_EBOOK_SHARE" : "REVOKE_EBOOK_SHARE",
+      metadata: { ebookId: id, title: updated.title },
+    });
+    return NextResponse.json({ ok: true, ebook: updated });
+  }
+
   if (action === "RETRY_CONVERT") {
     await recordAuditLog({
       actorId: auth.session.userId,

@@ -16,6 +16,8 @@ import {
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
+  Presentation,
+  BarChart3,
 } from "lucide-react";
 import { BRAND_CONFIG } from "@/config/brand";
 import { formatRoleLabel } from "@/lib/ui-labels";
@@ -34,7 +36,9 @@ export type AppSection =
   | "ebooks"
   | "profile"
   | "help"
-  | "corporate";
+  | "corporate"
+  | "finance"
+  | "marketing";
 
 interface AppShellProps {
   role?: string;
@@ -98,14 +102,23 @@ export function AppShell({
     role === "CONSULTANT" ||
     role === "DEVELOPER";
 
+  const canSeeFinance =
+    role === "COMPANY_MAIN" ||
+    role === "ADMIN_MEMBER" ||
+    role === "DEVELOPER";
+
   const currentSection: AppSection =
     activeSection ??
-    (pathname.startsWith("/corporate")
+    (pathname.startsWith("/corporate/finance")
+      ? "finance"
+      : pathname.startsWith("/corporate")
       ? "corporate"
       : pathname.startsWith("/ebooks")
       ? "ebooks"
       : pathname.startsWith("/help")
       ? "help"
+      : pathname.startsWith("/marketing")
+      ? "marketing"
       : "overview");
 
   const sectionLabels: Record<AppSection, string> = {
@@ -117,6 +130,8 @@ export function AppShell({
     profile: "Pengaturan akun",
     help: "Pusat bantuan",
     corporate: "Ruang korporat",
+    finance: "Panel keuangan",
+    marketing: "Materi & promosi",
   };
 
   const sidebarItems: {
@@ -125,6 +140,7 @@ export function AppShell({
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     corporateOnly?: boolean;
+    financeOnly?: boolean;
   }[] = [
     { key: "overview", href: "/dashboard", label: "Beranda", icon: Home },
     {
@@ -146,6 +162,7 @@ export function AppShell({
       icon: ArrowDownToLine,
     },
     { key: "ebooks", href: "/ebooks", label: "Perpustakaan", icon: BookOpen },
+    { key: "marketing", href: "/marketing", label: "Materi & promosi", icon: Presentation },
     {
       key: "profile",
       href: "/dashboard?tab=profile",
@@ -159,6 +176,13 @@ export function AppShell({
       label: "Panel korporat",
       icon: ShieldCheck,
       corporateOnly: true,
+    },
+    {
+      key: "finance",
+      href: "/corporate/finance",
+      label: "Panel keuangan",
+      icon: BarChart3,
+      financeOnly: true,
     },
   ];
 
@@ -269,7 +293,11 @@ export function AppShell({
             </div>
           )}
           {sidebarItems
-            .filter((item) => !item.corporateOnly || isCorporate)
+            .filter(
+              (item) =>
+                (!item.corporateOnly || isCorporate) &&
+                (!item.financeOnly || canSeeFinance)
+            )
             .map((item) => {
               const Icon = item.icon;
               const active = currentSection === item.key;

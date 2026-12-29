@@ -117,6 +117,7 @@ model User {
   ledgerEntries      LedgerTransaction[]
   ebookAllocations   UserEbookAllocation[]
   ebookReadProgress  EbookReadProgress[]
+  ebookPreviewLinks  EbookPreviewLink[]
   sentChats          SupportChatMessage[] @relation("ChatSender")
   chatRooms          SupportChatMessage[] @relation("ChatRoomOwner")
   supportTickets     SupportTicket[]      @relation("TicketOwner")
@@ -266,15 +267,36 @@ model Ebook {
   coverWebpUrl String
   isActive     Boolean               @default(true)
   isStarter    Boolean               @default(false)
+  isShareable  Boolean               @default(false)
   createdAt    DateTime              @default(now())
   updatedAt    DateTime              @updatedAt
 
   allocations  UserEbookAllocation[]
   readProgress EbookReadProgress[]
   dailyStats   EbookDailyStat[]
+  previewLinks EbookPreviewLink[]
 
   @@index([isActive])
   @@index([isStarter, isActive])
+}
+
+model EbookPreviewLink {
+  id            String    @id @default(cuid())
+  tokenHash     String    @unique
+  ebookId       String
+  ebook         Ebook     @relation(fields: [ebookId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  viewsCount    Int       @default(0)
+  maxPageSeen   Int       @default(0)
+  ctaClickCount Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([userId, ebookId])
+  @@index([ebookId, revokedAt, expiresAt])
 }
 
 model EbookReadProgress {

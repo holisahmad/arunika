@@ -16,6 +16,7 @@ import {
 } from "@/lib/ebook-pages";
 import { triggerBackgroundEbookConvert } from "@/lib/ebook-generator";
 import { getUserEbookAccessContext } from "@/lib/ebook-starter";
+import { computePreviewMaxPages, getRemainingPreviewDays } from "@/lib/ebook-preview";
 
 const EBOOK_DIR = path.resolve("storage/ebooks");
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
@@ -36,7 +37,7 @@ export async function GET() {
     );
   }
 
-  const [viewer, readerCounts, userProgressRows] = await Promise.all([
+  const [viewer, readerCounts, userProgressRows, userPreviewRows] = await Promise.all([
     prisma.user.findUnique({
       where: { id: session.userId },
       select: { username: true, fullName: true, role: true, city: true },
@@ -54,7 +55,44 @@ export async function GET() {
         lastReadAt: true,
       },
     }),
+    prisma.ebookPreviewLink.findMany({
+      where: {
+        userId: session.userId,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        ebookId: true,
+        expiresAt: true,
+        viewsCount: true,
+        maxPageSeen: true,
+        ctaClickCount: true,
+      },
+    }),
   ]);
+
+  const userPreviewMap = new Map<
+    string,
+    {
+      expiresAt: string;
+      remainingDays: number;
+      viewsCount: number;
+      maxPageSeen: number;
+      ctaClickCount: number;
+    }
+  >();
+  for (const pl of userPreviewRows) {
+    if (!userPreviewMap.has(pl.ebookId)) {
+      userPreviewMap.set(pl.ebookId, {
+        expiresAt: pl.expiresAt.toISOString(),
+        remainingDays: getRemainingPreviewDays(pl.expiresAt),
+        viewsCount: pl.viewsCount,
+        maxPageSeen: pl.maxPageSeen,
+        ctaClickCount: pl.ctaClickCount,
+      });
+    }
+  }
 
   const countMap = new Map(
     readerCounts.map((r) => [r.ebookId, r._count.userId])
@@ -75,34 +113,60 @@ export async function GET() {
     session.role === UserRole.DEVELOPER;
 
   if (isAdmin) {
-    const ebooks = await prisma.ebook.findMany({
-      orderBy: [{ isStarter: "desc" }, { createdAt: "desc" }],
-      select: {
-        id: true,
-        title: true,
-        synopsis: true,
-        filePath: true,
-        isActive: true,
-        isStarter: true,
-        createdAt: true,
-      },
-    });
+    const [ebooks, previewStats] = await Promise.all([
+      prisma.ebook.findMany({
+        orderBy: [{ isStarter: "desc" }, { createdAt: "desc" }],
+        select: {
+          id: true,
+          title: true,
+          synopsis: true,
+          filePath: true,
+          isActive: true,
+          isStarter: true,
+          isShareable: true,
+          createdAt: true,
+        },
+      }),
+      prisma.ebookPreviewLink.groupBy({
+        by: ["ebookId"],
+        _count: { _all: true },
+        _sum: { viewsCount: true, ctaClickCount: true },
+      }),
+    ]);
+    const previewAdminMap = new Map(
+      previewStats.map((p) => [
+        p.ebookId,
+        {
+          linksCount: p._count._all,
+          viewsCount: p._sum.viewsCount ?? 0,
+          ctaClickCount: p._sum.ctaClickCount ?? 0,
+        },
+      ])
+    );
     return NextResponse.json({
       ebooks: ebooks.map((e) => {
         const manifest = getEbookManifest(e.filePath);
         const proc = getEbookProcessStatus(e.filePath);
+        const pageCount = manifest?.pageCount ?? 0;
         return {
           id: e.id,
           title: e.title,
           synopsis: e.synopsis,
           isActive: e.isActive,
           isStarter: e.isStarter,
+          isShareable: e.isShareable,
           createdAt: e.createdAt,
           coverUrl: manifest?.hasCover ? `/api/ebooks/${e.id}/cover` : null,
-          pageCount: manifest?.pageCount ?? 0,
+          pageCount,
+          previewMaxPages: computePreviewMaxPages(pageCount),
           processStatus: proc.status,
           processError: proc.error ?? null,
           uniqueReaders: countMap.get(e.id) ?? 0,
+          shareSummary: previewAdminMap.get(e.id) ?? {
+            linksCount: 0,
+            viewsCount: 0,
+            ctaClickCount: 0,
+          },
           canRead: true,
         };
       }),
@@ -137,6 +201,7 @@ export async function GET() {
             coverWebpUrl: true,
             filePath: true,
             isStarter: true,
+            isShareable: true,
           },
         },
       },
@@ -159,9 +224,12 @@ export async function GET() {
               ? `/api/ebooks/${a.ebook.id}/cover`
               : null,
             pageCount,
+            previewMaxPages: computePreviewMaxPages(pageCount),
             grantedPhase: a.grantedPhase,
             isStarter: a.ebook.isStarter,
+            isShareable: a.ebook.isShareable,
             canRead: true,
+            activePreviewLink: userPreviewMap.get(a.ebook.id) ?? null,
             uniqueReaders: countMap.get(a.ebook.id) ?? 0,
             lastPageReached: prog?.maxPageReached ?? 0,
             maxPercent: prog?.maxPercent ?? 0,
@@ -187,6 +255,7 @@ export async function GET() {
       coverWebpUrl: true,
       filePath: true,
       isStarter: true,
+      isShareable: true,
     },
   });
 
@@ -204,8 +273,11 @@ export async function GET() {
         coverWebpUrl: b.coverWebpUrl,
         coverUrl: manifest?.hasCover ? `/api/ebooks/${b.id}/cover` : null,
         pageCount,
+        previewMaxPages: computePreviewMaxPages(pageCount),
         isStarter: b.isStarter,
+        isShareable: b.isShareable,
         canRead,
+        activePreviewLink: canRead ? userPreviewMap.get(b.id) ?? null : null,
         lockedReason: b.isStarter
           ? accessContext.isStarterExpired
             ? "Masa akses starter 30 hari telah berakhir. Aktivasi Tahap 1 untuk melanjutkan."
