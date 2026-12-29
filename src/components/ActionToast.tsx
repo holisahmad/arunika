@@ -29,6 +29,7 @@ export function ActionToast({
     <div
       role={type === "error" ? "alert" : "status"}
       aria-live={type === "error" ? "assertive" : "polite"}
+      aria-atomic="true"
       className="fixed z-50 top-16 md:top-6 left-1/2 -translate-x-1/2 w-[92%] max-w-md pointer-events-none animate-bottom-up"
     >
       <div
@@ -50,7 +51,7 @@ export function ActionToast({
           type="button"
           onClick={onDone}
           aria-label="Tutup notifikasi"
-          className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-xl text-white/75 hover:text-white hover:bg-white/10 transition shrink-0"
+          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl text-white/85 hover:text-white hover:bg-white/10 transition shrink-0"
         >
           <X className="w-4 h-4" />
         </button>

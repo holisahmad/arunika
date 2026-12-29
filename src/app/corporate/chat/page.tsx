@@ -1118,10 +1118,11 @@ export default function CorporateChatWorkspacePage() {
                 <input
                   ref={searchInputRef}
                   type="text"
+                  aria-label="Cari tiket berdasarkan nama, username, atau subjek"
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder="Cari nama, @user, subjek... (/)"
-                  className="w-full min-h-[40px] pl-9 pr-3 py-1.5 rounded-xl border border-[#E5E7EB] bg-white text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-[#DC2626]/20 focus:border-[#DC2626]"
+                  className="w-full min-h-[44px] sm:min-h-[40px] pl-9 pr-3 py-1.5 rounded-xl border border-[#E5E7EB] bg-white text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-[#DC2626]/20 focus:border-[#DC2626]"
                 />
               </div>
               <div className="grid grid-cols-3 gap-1.5">
@@ -1129,7 +1130,7 @@ export default function CorporateChatWorkspacePage() {
                   value={filterCategory}
                   onChange={(e) => setFilterCategory(e.target.value)}
                   aria-label="Filter kategori"
-                  className="min-h-[36px] px-2 rounded-lg border border-[#E5E7EB] bg-white text-[11px] text-zinc-700"
+                  className="min-h-[44px] sm:min-h-[36px] px-2 rounded-lg border border-[#E5E7EB] bg-white text-[11px] text-zinc-700"
                 >
                   <option value="">Semua kat.</option>
                   {CATEGORIES.map((c) => (
@@ -1142,7 +1143,7 @@ export default function CorporateChatWorkspacePage() {
                   value={filterPriority}
                   onChange={(e) => setFilterPriority(e.target.value)}
                   aria-label="Filter prioritas"
-                  className="min-h-[36px] px-2 rounded-lg border border-[#E5E7EB] bg-white text-[11px] text-zinc-700"
+                  className="min-h-[44px] sm:min-h-[36px] px-2 rounded-lg border border-[#E5E7EB] bg-white text-[11px] text-zinc-700"
                 >
                   <option value="">Prioritas</option>
                   {PRIORITIES.map((p) => (
@@ -1155,7 +1156,7 @@ export default function CorporateChatWorkspacePage() {
                   value={filterAssignee}
                   onChange={(e) => setFilterAssignee(e.target.value)}
                   aria-label="Filter penanggung jawab"
-                  className="min-h-[36px] px-2 rounded-lg border border-[#E5E7EB] bg-white text-[11px] text-zinc-700"
+                  className="min-h-[44px] sm:min-h-[36px] px-2 rounded-lg border border-[#E5E7EB] bg-white text-[11px] text-zinc-700"
                 >
                   <option value="">Semua PIC</option>
                   <option value="me">Saya</option>

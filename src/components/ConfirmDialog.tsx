@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import { AlertTriangle, ShieldCheck, X } from "lucide-react";
+import { useDialogA11y } from "@/lib/use-dialog-a11y";
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -42,6 +43,8 @@ export function ConfirmDialog({
   const [typedWord, setTypedWord] = useState("");
   const [err, setErr] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const titleId = useId();
+  const dialogRef = useDialogA11y(open, onCancel, submitting);
 
   useEffect(() => {
     if (open) {
@@ -82,7 +85,12 @@ export function ConfirmDialog({
       onClick={closeOnBackdrop ? onCancel : undefined}
     >
       <div
-        className="w-full md:max-w-md bg-white rounded-t-3xl md:rounded-2xl border border-zinc-200 shadow-2xl p-5 space-y-4 animate-sheet-up md:animate-bottom-up"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="w-full md:max-w-md bg-white rounded-t-3xl md:rounded-2xl border border-zinc-200 shadow-2xl p-5 space-y-4 animate-sheet-up md:animate-bottom-up focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -100,14 +108,15 @@ export function ConfirmDialog({
                 <ShieldCheck className="w-5 h-5" />
               )}
             </div>
-            <h3 className="font-bold text-sm md:text-base text-zinc-900">
+            <h3 id={titleId} className="font-bold text-sm md:text-base text-zinc-900">
               {title}
             </h3>
           </div>
           <button
             type="button"
+            disabled={submitting}
             onClick={onCancel}
-            className="p-1.5 rounded-full text-zinc-400 hover:bg-zinc-100"
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center -mr-2 -mt-2 rounded-full text-zinc-500 hover:bg-zinc-100 disabled:opacity-50"
             aria-label="Tutup"
           >
             <X className="w-4 h-4" />
@@ -190,14 +199,14 @@ export function ConfirmDialog({
               type="button"
               disabled={submitting}
               onClick={onCancel}
-              className="flex-1 min-h-[42px] py-2.5 rounded-xl border border-zinc-300 bg-white text-zinc-700 text-xs font-bold hover:bg-zinc-50 disabled:opacity-50"
+              className="flex-1 min-h-[44px] py-2.5 rounded-xl border border-zinc-300 bg-white text-zinc-700 text-xs font-bold hover:bg-zinc-50 disabled:opacity-50"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={submitting || !isConfirmWordValid}
-              className={`flex-1 min-h-[42px] py-2.5 rounded-xl text-white text-xs font-bold transition disabled:opacity-50 disabled:cursor-not-allowed ${
+              className={`flex-1 min-h-[44px] py-2.5 rounded-xl text-white text-xs font-bold transition disabled:opacity-50 disabled:cursor-not-allowed ${
                 variant === "danger"
                   ? "bg-brand-600 hover:bg-brand-700"
                   : "bg-zinc-900 hover:bg-zinc-800"

@@ -354,14 +354,14 @@ export function AppShell({
 
       {/* MOBILE TOP HEADER (Clean white, Logo + Bell + Initials Avatar) */}
       <header className="md:hidden sticky top-0 z-30 flex items-center justify-between px-4 h-14 bg-white border-b border-[#E5E7EB]">
-        <Link href="/dashboard">
+        <Link href="/dashboard" className="min-h-[44px] inline-flex items-center">
           <ArunikaLogo size="sm" showText tone="dark" />
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {isCorporate && (
             <Link
               href="/corporate"
-              className="px-2.5 py-1 rounded-full bg-red-50 text-[#991B1B] text-[11px] font-semibold border border-red-100"
+              className="min-h-[44px] inline-flex items-center px-3 py-1.5 rounded-full bg-red-50 text-[#991B1B] text-[11px] font-semibold border border-red-100"
             >
               Korporat
             </Link>
@@ -370,7 +370,7 @@ export function AppShell({
             <button
               type="button"
               onClick={onOpenChat}
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]/50 transition"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]/50 transition"
               aria-label="Chat Admin Member"
               title="Chat Admin Member"
             >
@@ -379,7 +379,7 @@ export function AppShell({
           ) : (
             <Link
               href="/help"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]/50 transition"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]/50 transition"
               aria-label="Chat Admin Member"
               title="Chat Admin Member"
             >
@@ -390,7 +390,7 @@ export function AppShell({
           <TopbarNotificationBell userScope={username} />
           <Link
             href="/dashboard?tab=profile"
-            className="w-9 h-9 rounded-full bg-red-50 text-[#991B1B] border border-red-100 flex items-center justify-center text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]/50"
+            className="min-w-[44px] min-h-[44px] rounded-full bg-red-50 text-[#991B1B] border border-red-100 flex items-center justify-center text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626]/50"
             aria-label="Profil & Rekening"
           >
             {initials}
@@ -474,7 +474,10 @@ export function AppShell({
       <LiveActivityToast role={role} />
 
       {/* MOBILE BOTTOM NAVIGATION (5 tabs: Beranda, Jaringan, Dompet, eBook, Profil) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-[#E5E7EB] flex items-center justify-around h-16 px-1.5">
+      <nav
+        aria-label="Navigasi bawah member"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-[#E5E7EB] flex items-center justify-around min-h-[64px] pb-[env(safe-area-inset-bottom)] px-1.5"
+      >
         {mobileBottomItems.map((item) => {
           const Icon = item.icon;
           const active = currentSection === item.key;
@@ -483,13 +486,13 @@ export function AppShell({
               key={item.key}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className="flex flex-col items-center justify-center flex-1 h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#DC2626]/50"
+              className="flex flex-col items-center justify-center flex-1 min-h-[44px] h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#DC2626]/50"
             >
               <div
                 className={`flex flex-col items-center justify-center px-3 py-1 rounded-xl gap-0.5 text-[11px] font-semibold transition ${
                   active
-                    ? "bg-red-50 text-[#DC2626]"
-                    : "text-zinc-500 hover:text-zinc-800"
+                    ? "bg-red-50 text-[#991B1B]"
+                    : "text-zinc-600 hover:text-zinc-900"
                 }`}
               >
                 <Icon className={`w-4 h-4 ${active ? "stroke-[2.3]" : ""}`} />

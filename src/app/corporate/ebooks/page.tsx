@@ -379,7 +379,7 @@ export default function CorporateEbooksPage() {
           <div>
             <Link
               href="/corporate"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#991B1B] hover:underline mb-1"
+              className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-[#991B1B] hover:underline mb-1"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               Kembali ke Panel Korporat
@@ -550,6 +550,7 @@ export default function CorporateEbooksPage() {
               <div className="grid grid-cols-2 gap-2">
                 <input
                   type="text"
+                  aria-label="Cari judul eBook di katalog"
                   value={catalogSearch}
                   onChange={(e) => setCatalogSearch(e.target.value)}
                   placeholder="Cari judul..."

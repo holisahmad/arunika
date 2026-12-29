@@ -283,14 +283,14 @@ export function GoogleSignInButton({
     <div className="space-y-3 mt-4">
       <div className="relative flex items-center justify-center">
         <div className="border-t border-zinc-200 w-full" />
-        <span className="bg-white px-3 text-[11px] text-zinc-400 font-medium">
+        <span className="bg-white px-3 text-[11px] text-zinc-600 font-medium">
           atau
         </span>
         <div className="border-t border-zinc-200 w-full" />
       </div>
       <div ref={btnRef} className="flex justify-center min-h-[44px]" />
       {!ready && (
-        <div className="text-center text-[11px] text-zinc-400">
+        <div className="text-center text-[11px] text-zinc-600">
           Memuat tombol Google...
         </div>
       )}

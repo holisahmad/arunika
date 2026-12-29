@@ -142,14 +142,14 @@ export function HeroProductShowcase({ starters }: HeroProductShowcaseProps) {
                 className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-xs font-bold ${
                   slot.filled
                     ? "bg-[#DC2626] text-white"
-                    : "bg-zinc-100 text-zinc-400 border border-zinc-200"
+                    : "bg-zinc-100 text-zinc-600 border border-zinc-200"
                 }`}
               >
                 {slot.n}
               </div>
               <span
                 className={`mt-1 text-[10px] truncate max-w-full ${
-                  slot.filled ? "font-semibold text-zinc-800" : "text-zinc-400"
+                  slot.filled ? "font-semibold text-zinc-800" : "text-zinc-600"
                 }`}
               >
                 {slot.label}

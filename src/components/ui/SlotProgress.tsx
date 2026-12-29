@@ -65,7 +65,7 @@ export function SlotProgress({
               className={`mt-1.5 text-[11px] text-center truncate max-w-full ${
                 slot.filled
                   ? "font-semibold text-zinc-800"
-                  : "font-medium text-zinc-400"
+                  : "font-medium text-zinc-600"
               }`}
             >
               {slot.filled ? slot.label || `Mitra ${slot.index}` : "Kosong"}

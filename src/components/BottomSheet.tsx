@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useId } from "react";
 import { X } from "lucide-react";
+import { useDialogA11y } from "@/lib/use-dialog-a11y";
 
 interface BottomSheetProps {
   open: boolean;
@@ -24,6 +25,8 @@ export function BottomSheet({
   closeOnBackdrop = true,
   children,
 }: BottomSheetProps) {
+  const titleId = useId();
+  const dialogRef = useDialogA11y(open, onClose);
   if (!open) return null;
 
   return (
@@ -32,7 +35,12 @@ export function BottomSheet({
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
-        className="w-full md:max-w-lg bg-white rounded-t-3xl md:rounded-2xl border border-[#E5E7EB] shadow-2xl max-h-[88vh] overflow-y-auto animate-sheet-up md:animate-bottom-up"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="w-full md:max-w-lg bg-white rounded-t-3xl md:rounded-2xl border border-[#E5E7EB] shadow-2xl max-h-[88vh] overflow-y-auto animate-sheet-up md:animate-bottom-up focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drag handle khusus mobile */}
@@ -47,14 +55,14 @@ export function BottomSheet({
                 {eyebrow}
               </div>
             )}
-            <h3 className="font-heading text-base font-bold text-zinc-900">
+            <h3 id={titleId} className="font-heading text-base font-bold text-zinc-900">
               {title}
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 -mr-1 rounded-full text-zinc-500 hover:bg-zinc-100 active:scale-95 transition"
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center -mr-2 -mt-1 rounded-full text-zinc-600 hover:bg-zinc-100 active:scale-95 transition"
             aria-label="Tutup"
           >
             <X className="w-5 h-5" />

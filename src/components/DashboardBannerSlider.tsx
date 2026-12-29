@@ -121,9 +121,9 @@ export function DashboardBannerSlider({
             <Sparkles className="w-3 h-3 shrink-0" />
             <span>{active.badge}</span>
           </div>
-          <h3 className="font-heading font-bold text-sm md:text-base leading-snug">
+          <h2 className="font-heading font-bold text-sm md:text-base leading-snug">
             {active.title}
-          </h3>
+          </h2>
           <p className="text-[11px] md:text-xs text-red-100/90 leading-relaxed max-w-2xl">
             {active.desc}
           </p>
@@ -150,7 +150,7 @@ export function DashboardBannerSlider({
               onClick={() => setIndex(i)}
               aria-label={`Tampilkan info ${i + 1}: ${s.badge}`}
               aria-current={i === index ? "true" : undefined}
-              className="min-w-[32px] min-h-[36px] inline-flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               <span
                 className={`block h-2 rounded-full transition-all ${

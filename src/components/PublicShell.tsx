@@ -178,7 +178,7 @@ export function PublicShell({
       {/* MOBILE BOTTOM NAV */}
       <nav
         aria-label="Navigasi bawah publik"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-[#E5E7EB] flex items-center justify-around h-16 px-1"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-[#E5E7EB] flex items-center justify-around min-h-[64px] pb-[env(safe-area-inset-bottom)] px-1"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -193,8 +193,8 @@ export function PublicShell({
               <div
                 className={`flex flex-col items-center justify-center px-2.5 py-1 rounded-xl gap-0.5 text-[11px] font-semibold transition ${
                   active
-                    ? "bg-red-50 text-[#DC2626]"
-                    : "text-zinc-500 hover:text-zinc-800"
+                    ? "bg-red-50 text-[#991B1B]"
+                    : "text-zinc-600 hover:text-zinc-900"
                 }`}
               >
                 <Icon className={`w-4 h-4 ${active ? "stroke-[2.3]" : ""}`} />

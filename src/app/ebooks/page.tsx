@@ -332,6 +332,7 @@ export default function EbooksPage() {
               <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
+                aria-label="Cari judul atau topik eBook"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari judul atau topik eBook..."
@@ -485,7 +486,7 @@ export default function EbooksPage() {
                       ) : (
                         <Link
                           href={readHref}
-                          className="font-heading font-bold text-sm text-zinc-900 hover:text-[#991B1B] line-clamp-2 leading-snug block transition"
+                          className="font-heading font-bold text-sm text-zinc-900 hover:text-[#991B1B] line-clamp-2 leading-snug min-h-[44px] flex items-center transition"
                         >
                           {book.title}
                         </Link>

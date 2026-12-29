@@ -276,7 +276,7 @@ export function OverviewTab({
       <Card padding="md" className="border-zinc-200 bg-white">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-start">
           <div className="space-y-1">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-600">
               Posisi Anda Sekarang
             </div>
             <div className="text-sm font-bold text-zinc-900">
@@ -284,7 +284,7 @@ export function OverviewTab({
             </div>
           </div>
           <div className="space-y-1">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-600">
               Aktivitas Terbaru
             </div>
             <div className="text-xs text-zinc-700 leading-relaxed">

@@ -633,13 +633,13 @@ export default function CorporatePortalPage() {
               <>
                 <Link
                   href="/corporate/finance"
-                  className="inline-flex items-center min-h-[38px] px-3.5 py-1.5 rounded-xl bg-zinc-900 text-white text-xs font-semibold hover:bg-zinc-800 transition"
+                  className="inline-flex items-center min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl bg-zinc-900 text-white text-xs font-semibold hover:bg-zinc-800 transition"
                 >
                   Panel Keuangan
                 </Link>
                 <Link
                   href="/marketing"
-                  className="inline-flex items-center min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#DC2626] text-white text-xs font-semibold hover:bg-[#991B1B] transition"
+                  className="inline-flex items-center min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#DC2626] text-white text-xs font-semibold hover:bg-[#991B1B] transition"
                 >
                   Materi Presentasi
                 </Link>
@@ -661,7 +661,7 @@ export default function CorporatePortalPage() {
                 <a
                   key={nav.href}
                   href={nav.href}
-                  className="inline-flex items-center min-h-[38px] px-3.5 py-1.5 rounded-full bg-white border border-[#E5E7EB] hover:border-[#DC2626] text-xs font-semibold text-zinc-700 hover:text-[#991B1B] transition"
+                  className="inline-flex items-center min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-full bg-white border border-[#E5E7EB] hover:border-[#DC2626] text-xs font-semibold text-zinc-700 hover:text-[#991B1B] transition"
                 >
                   {nav.label}
                 </a>
@@ -822,45 +822,45 @@ export default function CorporatePortalPage() {
               </div>
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4">
-                  <div className="text-xs text-zinc-400">
+                  <div className="text-xs text-zinc-300">
                     Dana masuk perusahaan
                   </div>
                   <div className="font-mono text-xl font-extrabold text-white mt-1 tabular-nums">
                     {rp(Number(overview.totalCompanyInflow ?? 0))}
                   </div>
-                  <div className="text-[11px] text-zinc-500 mt-1">
+                  <div className="text-[11px] text-zinc-300 mt-1">
                     Komponen pendaftaran
                   </div>
                 </div>
 
                 <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4">
-                  <div className="text-xs text-zinc-400">
+                  <div className="text-xs text-zinc-300">
                     Income biaya WD (80%)
                   </div>
                   <div className="font-mono text-xl font-extrabold text-white mt-1 tabular-nums">
                     {rp(Number(overview.companyWdFeeIncome ?? 0))}
                   </div>
-                  <div className="text-[11px] text-zinc-500 mt-1">
+                  <div className="text-[11px] text-zinc-300 mt-1">
                     Bagian perusahaan dari fee 10%
                   </div>
                 </div>
 
                 <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4">
-                  <div className="text-xs text-zinc-400">Sudah di-WD</div>
+                  <div className="text-xs text-zinc-300">Sudah di-WD</div>
                   <div className="font-mono text-xl font-extrabold text-white mt-1 tabular-nums">
                     {rp(Number(overview.totalWdApproved ?? 0))}
                   </div>
-                  <div className="text-[11px] text-zinc-500 mt-1">
+                  <div className="text-[11px] text-zinc-300 mt-1">
                     Transfer selesai
                   </div>
                 </div>
 
                 <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4">
-                  <div className="text-xs text-zinc-400">Sisa dana bersih</div>
+                  <div className="text-xs text-zinc-300">Sisa dana bersih</div>
                   <div className="font-mono text-xl font-extrabold text-[#EF4444] mt-1 tabular-nums">
                     {rp(Number(overview.netCompanyRemaining ?? 0))}
                   </div>
-                  <div className="text-[11px] text-zinc-500 mt-1">
+                  <div className="text-[11px] text-zinc-300 mt-1">
                     Dana masuk dikurangi WD selesai
                   </div>
                 </div>
@@ -1331,6 +1331,7 @@ export default function CorporatePortalPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <input
                       type="text"
+                      aria-label="Cari member berdasarkan nama, username, atau kota"
                       value={memberSearch}
                       onChange={(e) => {
                         setMemberSearch(e.target.value);
@@ -1340,6 +1341,7 @@ export default function CorporatePortalPage() {
                       className={inputBaseClass}
                     />
                     <select
+                      aria-label="Filter kota member"
                       value={memberFilterCity}
                       onChange={(e) => {
                         setMemberFilterCity(e.target.value);
@@ -1355,6 +1357,7 @@ export default function CorporatePortalPage() {
                       ))}
                     </select>
                     <select
+                      aria-label="Filter status akun member"
                       value={memberFilterStatus}
                       onChange={(e) => {
                         setMemberFilterStatus(e.target.value);
@@ -2164,10 +2167,11 @@ export default function CorporatePortalPage() {
                   className="grid sm:grid-cols-4 gap-3 text-xs"
                 >
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    <label htmlFor="cfg-app-name" className="block text-xs font-semibold text-zinc-700 mb-1">
                       Nama Aplikasi
                     </label>
                     <input
+                      id="cfg-app-name"
                       type="text"
                       disabled={!isDevConfigEditMode}
                       value={devConfigForm.APP_NAME}
@@ -2181,10 +2185,11 @@ export default function CorporatePortalPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    <label htmlFor="cfg-wd-fee" className="block text-xs font-semibold text-zinc-700 mb-1">
                       Biaya Admin WD (%)
                     </label>
                     <input
+                      id="cfg-wd-fee"
                       type="number"
                       disabled={!isDevConfigEditMode}
                       value={devConfigForm.WD_FEE_PERCENT}
@@ -2198,101 +2203,11 @@ export default function CorporatePortalPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                      Biaya Bank Deposit (Rp)
-                    </label>
-                    <input
-                      type="number"
-                      disabled={!isDevConfigEditMode}
-                      value={devConfigForm.DEPOSIT_BANK_FEE}
-                      onChange={(e) =>
-                        setDevConfigForm({
-                          ...devConfigForm,
-                          DEPOSIT_BANK_FEE: e.target.value,
-                        })
-                      }
-                      className={`${inputBaseClass} font-mono`}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                      Biaya Bank WD (Rp)
-                    </label>
-                    <input
-                      type="number"
-                      disabled={!isDevConfigEditMode}
-                      value={devConfigForm.WD_BANK_FEE}
-                      onChange={(e) =>
-                        setDevConfigForm({
-                          ...devConfigForm,
-                          WD_BANK_FEE: e.target.value,
-                        })
-                      }
-                      className={`${inputBaseClass} font-mono`}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                      QRIS Otomatis
-                    </label>
-                    <select
-                      disabled={!isDevConfigEditMode}
-                      value={devConfigForm.GATEWAY_QRIS_ENABLED}
-                      onChange={(e) =>
-                        setDevConfigForm({
-                          ...devConfigForm,
-                          GATEWAY_QRIS_ENABLED: e.target.value,
-                        })
-                      }
-                      className={inputBaseClass}
-                    >
-                      <option value="true">Aktif</option>
-                      <option value="false">Nonaktif</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                      VA Otomatis
-                    </label>
-                    <select
-                      disabled={!isDevConfigEditMode}
-                      value={devConfigForm.GATEWAY_VA_ENABLED}
-                      onChange={(e) =>
-                        setDevConfigForm({
-                          ...devConfigForm,
-                          GATEWAY_VA_ENABLED: e.target.value,
-                        })
-                      }
-                      className={inputBaseClass}
-                    >
-                      <option value="true">Aktif</option>
-                      <option value="false">Nonaktif</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                      Disbursement WD Otomatis
-                    </label>
-                    <select
-                      disabled={!isDevConfigEditMode}
-                      value={devConfigForm.GATEWAY_DISBURSEMENT_ENABLED}
-                      onChange={(e) =>
-                        setDevConfigForm({
-                          ...devConfigForm,
-                          GATEWAY_DISBURSEMENT_ENABLED: e.target.value,
-                        })
-                      }
-                      className={inputBaseClass}
-                    >
-                      <option value="true">Aktif</option>
-                      <option value="false">Nonaktif</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    <label htmlFor="cfg-comp-share" className="block text-xs font-semibold text-zinc-700 mb-1">
                       Porsi Perusahaan (%)
                     </label>
                     <input
+                      id="cfg-comp-share"
                       type="number"
                       disabled={!isDevConfigEditMode}
                       value={devConfigForm.WD_COMPANY_SHARE_PERCENT}
@@ -2312,101 +2227,11 @@ export default function CorporatePortalPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                      Biaya Bank Deposit (Rp)
-                    </label>
-                    <input
-                      type="number"
-                      disabled={!isDevConfigEditMode}
-                      value={devConfigForm.DEPOSIT_BANK_FEE}
-                      onChange={(e) =>
-                        setDevConfigForm({
-                          ...devConfigForm,
-                          DEPOSIT_BANK_FEE: e.target.value,
-                        })
-                      }
-                      className={`${inputBaseClass} font-mono`}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                      Biaya Bank WD (Rp)
-                    </label>
-                    <input
-                      type="number"
-                      disabled={!isDevConfigEditMode}
-                      value={devConfigForm.WD_BANK_FEE}
-                      onChange={(e) =>
-                        setDevConfigForm({
-                          ...devConfigForm,
-                          WD_BANK_FEE: e.target.value,
-                        })
-                      }
-                      className={`${inputBaseClass} font-mono`}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                      QRIS Otomatis
-                    </label>
-                    <select
-                      disabled={!isDevConfigEditMode}
-                      value={devConfigForm.GATEWAY_QRIS_ENABLED}
-                      onChange={(e) =>
-                        setDevConfigForm({
-                          ...devConfigForm,
-                          GATEWAY_QRIS_ENABLED: e.target.value,
-                        })
-                      }
-                      className={inputBaseClass}
-                    >
-                      <option value="true">Aktif</option>
-                      <option value="false">Nonaktif</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                      VA Otomatis
-                    </label>
-                    <select
-                      disabled={!isDevConfigEditMode}
-                      value={devConfigForm.GATEWAY_VA_ENABLED}
-                      onChange={(e) =>
-                        setDevConfigForm({
-                          ...devConfigForm,
-                          GATEWAY_VA_ENABLED: e.target.value,
-                        })
-                      }
-                      className={inputBaseClass}
-                    >
-                      <option value="true">Aktif</option>
-                      <option value="false">Nonaktif</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                      Disbursement WD Otomatis
-                    </label>
-                    <select
-                      disabled={!isDevConfigEditMode}
-                      value={devConfigForm.GATEWAY_DISBURSEMENT_ENABLED}
-                      onChange={(e) =>
-                        setDevConfigForm({
-                          ...devConfigForm,
-                          GATEWAY_DISBURSEMENT_ENABLED: e.target.value,
-                        })
-                      }
-                      className={inputBaseClass}
-                    >
-                      <option value="true">Aktif</option>
-                      <option value="false">Nonaktif</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    <label htmlFor="cfg-dev-share" className="block text-xs font-semibold text-zinc-700 mb-1">
                       Porsi Developer (%)
                     </label>
                     <input
+                      id="cfg-dev-share"
                       type="number"
                       disabled={!isDevConfigEditMode}
                       value={devConfigForm.WD_DEVELOPER_SHARE_PERCENT}
@@ -2426,10 +2251,11 @@ export default function CorporatePortalPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    <label htmlFor="cfg-dep-bank-fee" className="block text-xs font-semibold text-zinc-700 mb-1">
                       Biaya Bank Deposit (Rp)
                     </label>
                     <input
+                      id="cfg-dep-bank-fee"
                       type="number"
                       disabled={!isDevConfigEditMode}
                       value={devConfigForm.DEPOSIT_BANK_FEE}
@@ -2443,10 +2269,11 @@ export default function CorporatePortalPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    <label htmlFor="cfg-wd-bank-fee" className="block text-xs font-semibold text-zinc-700 mb-1">
                       Biaya Bank WD (Rp)
                     </label>
                     <input
+                      id="cfg-wd-bank-fee"
                       type="number"
                       disabled={!isDevConfigEditMode}
                       value={devConfigForm.WD_BANK_FEE}
@@ -2460,10 +2287,11 @@ export default function CorporatePortalPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    <label htmlFor="cfg-qris-enabled" className="block text-xs font-semibold text-zinc-700 mb-1">
                       QRIS Otomatis
                     </label>
                     <select
+                      id="cfg-qris-enabled"
                       disabled={!isDevConfigEditMode}
                       value={devConfigForm.GATEWAY_QRIS_ENABLED}
                       onChange={(e) =>
@@ -2479,10 +2307,11 @@ export default function CorporatePortalPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    <label htmlFor="cfg-va-enabled" className="block text-xs font-semibold text-zinc-700 mb-1">
                       VA Otomatis
                     </label>
                     <select
+                      id="cfg-va-enabled"
                       disabled={!isDevConfigEditMode}
                       value={devConfigForm.GATEWAY_VA_ENABLED}
                       onChange={(e) =>
@@ -2498,10 +2327,11 @@ export default function CorporatePortalPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    <label htmlFor="cfg-disb-enabled" className="block text-xs font-semibold text-zinc-700 mb-1">
                       Disbursement WD Otomatis
                     </label>
                     <select
+                      id="cfg-disb-enabled"
                       disabled={!isDevConfigEditMode}
                       value={devConfigForm.GATEWAY_DISBURSEMENT_ENABLED}
                       onChange={(e) =>
@@ -2603,6 +2433,7 @@ export default function CorporatePortalPage() {
                   <input
                     type="text"
                     required
+                    aria-label="Nama Bank Perusahaan"
                     disabled={companyPayForm.isLocked || !isPaymentEditMode}
                     placeholder="Nama Bank"
                     value={companyPayForm.bankName}
@@ -2617,6 +2448,7 @@ export default function CorporatePortalPage() {
                   <input
                     type="text"
                     required
+                    aria-label="Nomor Rekening Perusahaan"
                     disabled={companyPayForm.isLocked || !isPaymentEditMode}
                     placeholder="Nomor Rekening Perusahaan"
                     value={companyPayForm.accountNumber}
@@ -2631,6 +2463,7 @@ export default function CorporatePortalPage() {
                   <input
                     type="text"
                     required
+                    aria-label="Atas Nama Rekening Perusahaan"
                     disabled={companyPayForm.isLocked || !isPaymentEditMode}
                     placeholder="Atas Nama Rekening"
                     value={companyPayForm.accountHolder}
@@ -2645,6 +2478,7 @@ export default function CorporatePortalPage() {
                   <input
                     type="text"
                     required
+                    aria-label="Nama Merchant QRIS Perusahaan"
                     disabled={companyPayForm.isLocked || !isPaymentEditMode}
                     placeholder="Nama Merchant QRIS"
                     value={companyPayForm.qrisMerchant}

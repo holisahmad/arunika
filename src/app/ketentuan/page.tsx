@@ -90,7 +90,10 @@ export default function KetentuanPage() {
               bantuan resmi. Data disimpan selama akun aktif dan selama
               diperlukan untuk jejak audit transaksi. Jika membutuhkan bantuan,
               hubungi Admin melalui{" "}
-              <Link href="/help" className="font-semibold text-[#991B1B] underline">
+              <Link
+                href="/help"
+                className="font-semibold text-[#991B1B] underline inline-flex items-center min-h-[44px]"
+              >
                 Pusat Bantuan resmi
               </Link>
               .

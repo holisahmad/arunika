@@ -585,7 +585,7 @@ export function RegisterClient() {
             </FormField>
 
             <div>
-              <label className="flex items-start gap-2.5 text-xs text-zinc-700 cursor-pointer select-none min-h-[44px] py-1">
+              <label className="flex items-center gap-3 text-xs text-zinc-700 cursor-pointer select-none min-h-[44px] py-1">
                 <input
                   ref={(el) => {
                     fieldRefs.current.agreed = el;
@@ -593,14 +593,14 @@ export function RegisterClient() {
                   type="checkbox"
                   checked={agreed}
                   onChange={(e) => setAgreed(e.target.checked)}
-                  className="mt-0.5 w-5 h-5 rounded border-zinc-300 text-[#DC2626] focus:ring-[#DC2626]"
+                  className="w-5 h-5 shrink-0 rounded border-zinc-300 text-[#DC2626] focus:ring-[#DC2626]"
                 />
-                <span>
+                <span className="leading-relaxed">
                   Saya menyetujui{" "}
                   <Link
                     href="/ketentuan"
                     target="_blank"
-                    className="font-semibold text-[#991B1B] underline"
+                    className="font-semibold text-[#991B1B] underline inline-flex items-center min-h-[44px]"
                   >
                     ketentuan penggunaan dan kebijakan privasi
                   </Link>{" "}
