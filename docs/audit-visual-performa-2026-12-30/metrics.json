@@ -1,0 +1,1018 @@
+[
+  {
+    "key": "landing",
+    "path": "/",
+    "viewport": "414x896",
+    "loadMs": 2844,
+    "requestCount": 21,
+    "totalKB": 315.7,
+    "apiCount": 0,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/",
+      "scrollWidth": 414,
+      "innerWidth": 414,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "login",
+    "path": "/login",
+    "viewport": "414x896",
+    "loadMs": 2261,
+    "requestCount": 32,
+    "totalKB": 463.6,
+    "apiCount": 0,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/gsi/client",
+        "type": "Script",
+        "kb": 105.5
+      },
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/login",
+      "scrollWidth": 414,
+      "innerWidth": 414,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "register",
+    "path": "/register",
+    "viewport": "414x896",
+    "loadMs": 2254,
+    "requestCount": 30,
+    "totalKB": 461,
+    "apiCount": 0,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/gsi/client",
+        "type": "Script",
+        "kb": 104.6
+      },
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/register",
+      "scrollWidth": 414,
+      "innerWidth": 414,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "ketentuan",
+    "path": "/ketentuan",
+    "viewport": "414x896",
+    "loadMs": 2225,
+    "requestCount": 27,
+    "totalKB": 345,
+    "apiCount": 0,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/ketentuan",
+      "scrollWidth": 414,
+      "innerWidth": 414,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "help",
+    "path": "/help",
+    "viewport": "414x896",
+    "loadMs": 2215,
+    "requestCount": 28,
+    "totalKB": 345.5,
+    "apiCount": 1,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/help",
+      "scrollWidth": 414,
+      "innerWidth": 414,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "marketing",
+    "path": "/marketing",
+    "viewport": "414x896",
+    "loadMs": 2265,
+    "requestCount": 37,
+    "totalKB": 424.4,
+    "apiCount": 3,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/marketing",
+      "scrollWidth": 414,
+      "innerWidth": 414,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "dashboard",
+    "path": "/dashboard",
+    "viewport": "414x896",
+    "loadMs": 2224,
+    "requestCount": 32,
+    "totalKB": 395,
+    "apiCount": 3,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/dashboard",
+      "scrollWidth": 414,
+      "innerWidth": 414,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "ebooks",
+    "path": "/ebooks",
+    "viewport": "414x896",
+    "loadMs": 2219,
+    "requestCount": 32,
+    "totalKB": 397.8,
+    "apiCount": 3,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/ebooks",
+      "scrollWidth": 414,
+      "innerWidth": 414,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "corporate",
+    "path": "/corporate",
+    "viewport": "414x896",
+    "loadMs": 2236,
+    "requestCount": 56,
+    "totalKB": 516.9,
+    "apiCount": 8,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/corporate",
+      "scrollWidth": 414,
+      "innerWidth": 414,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "corporate-finance",
+    "path": "/corporate/finance",
+    "viewport": "414x896",
+    "loadMs": 2222,
+    "requestCount": 39,
+    "totalKB": 446.5,
+    "apiCount": 3,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/corporate/finance",
+      "scrollWidth": 414,
+      "innerWidth": 414,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "corporate-tasks",
+    "path": "/corporate/tasks",
+    "viewport": "414x896",
+    "loadMs": 2229,
+    "requestCount": 46,
+    "totalKB": 488.1,
+    "apiCount": 2,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/corporate/tasks",
+      "scrollWidth": 414,
+      "innerWidth": 414,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "corporate-promo",
+    "path": "/corporate/promo",
+    "viewport": "414x896",
+    "loadMs": 2228,
+    "requestCount": 36,
+    "totalKB": 446.3,
+    "apiCount": 2,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/corporate/promo",
+      "scrollWidth": 414,
+      "innerWidth": 414,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "landing",
+    "path": "/",
+    "viewport": "1440x900",
+    "loadMs": 2239,
+    "requestCount": 28,
+    "totalKB": 347.9,
+    "apiCount": 0,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/",
+      "scrollWidth": 1425,
+      "innerWidth": 1440,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 4,
+      "smallTargetsSample": [
+        {
+          "tag": "A",
+          "text": "Cara Kerja",
+          "w": 70,
+          "h": 20
+        },
+        {
+          "tag": "A",
+          "text": "Simulasi",
+          "w": 56,
+          "h": 20
+        },
+        {
+          "tag": "A",
+          "text": "eBook",
+          "w": 42,
+          "h": 20
+        },
+        {
+          "tag": "A",
+          "text": "Bantuan",
+          "w": 55,
+          "h": 20
+        }
+      ],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "login",
+    "path": "/login",
+    "viewport": "1440x900",
+    "loadMs": 2220,
+    "requestCount": 32,
+    "totalKB": 462.5,
+    "apiCount": 0,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/gsi/client",
+        "type": "Script",
+        "kb": 104.7
+      },
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/login",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "register",
+    "path": "/register",
+    "viewport": "1440x900",
+    "loadMs": 2225,
+    "requestCount": 30,
+    "totalKB": 461,
+    "apiCount": 0,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/gsi/client",
+        "type": "Script",
+        "kb": 104.7
+      },
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/register",
+      "scrollWidth": 1425,
+      "innerWidth": 1440,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "ketentuan",
+    "path": "/ketentuan",
+    "viewport": "1440x900",
+    "loadMs": 2256,
+    "requestCount": 27,
+    "totalKB": 345,
+    "apiCount": 0,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/ketentuan",
+      "scrollWidth": 1425,
+      "innerWidth": 1440,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "help",
+    "path": "/help",
+    "viewport": "1440x900",
+    "loadMs": 2236,
+    "requestCount": 28,
+    "totalKB": 345.5,
+    "apiCount": 1,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/help",
+      "scrollWidth": 1425,
+      "innerWidth": 1440,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "marketing",
+    "path": "/marketing",
+    "viewport": "1440x900",
+    "loadMs": 2219,
+    "requestCount": 39,
+    "totalKB": 428.9,
+    "apiCount": 3,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/marketing",
+      "scrollWidth": 1425,
+      "innerWidth": 1440,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "dashboard",
+    "path": "/dashboard",
+    "viewport": "1440x900",
+    "loadMs": 2215,
+    "requestCount": 37,
+    "totalKB": 423.1,
+    "apiCount": 3,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/dashboard",
+      "scrollWidth": 1425,
+      "innerWidth": 1440,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "ebooks",
+    "path": "/ebooks",
+    "viewport": "1440x900",
+    "loadMs": 2223,
+    "requestCount": 37,
+    "totalKB": 425.9,
+    "apiCount": 3,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/ebooks",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "corporate",
+    "path": "/corporate",
+    "viewport": "1440x900",
+    "loadMs": 2219,
+    "requestCount": 57,
+    "totalKB": 518.4,
+    "apiCount": 8,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/corporate",
+      "scrollWidth": 1425,
+      "innerWidth": 1440,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 11,
+      "smallTargetsSample": [
+        {
+          "tag": "A",
+          "text": "Tugas Terpadu",
+          "w": 117,
+          "h": 38
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Mode Bantuan",
+          "w": 114,
+          "h": 38
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Bekukan WD",
+          "w": 104,
+          "h": 38
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Mode Bantuan",
+          "w": 114,
+          "h": 38
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Bekukan WD",
+          "w": 104,
+          "h": 38
+        }
+      ],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "corporate-finance",
+    "path": "/corporate/finance",
+    "viewport": "1440x900",
+    "loadMs": 2213,
+    "requestCount": 46,
+    "totalKB": 479.2,
+    "apiCount": 3,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/corporate/finance",
+      "scrollWidth": 1425,
+      "innerWidth": 1440,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "corporate-tasks",
+    "path": "/corporate/tasks",
+    "viewport": "1440x900",
+    "loadMs": 2218,
+    "requestCount": 55,
+    "totalKB": 536.4,
+    "apiCount": 2,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/corporate/tasks",
+      "scrollWidth": 1425,
+      "innerWidth": 1440,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  },
+  {
+    "key": "corporate-promo",
+    "path": "/corporate/promo",
+    "viewport": "1440x900",
+    "loadMs": 2228,
+    "requestCount": 46,
+    "totalKB": 492.5,
+    "apiCount": 2,
+    "duplicateApiCalls": [],
+    "topAssets": [
+      {
+        "path": "/_next/static/chunks/1w998bag4a2ul.js",
+        "type": "Script",
+        "kb": 71.8
+      },
+      {
+        "path": "/_next/static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+        "type": "Font",
+        "kb": 48.2
+      },
+      {
+        "path": "/_next/static/chunks/1ib9wa53olj9k.js",
+        "type": "Script",
+        "kb": 47.6
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "dom": {
+      "finalPath": "/corporate/promo",
+      "scrollWidth": 1425,
+      "innerWidth": 1440,
+      "overflowPx": 0,
+      "clippedCount": 0,
+      "clippedSample": [],
+      "smallTargetsCount": 0,
+      "smallTargetsSample": [],
+      "clsApprox": 0
+    }
+  }
+]

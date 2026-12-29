@@ -12,8 +12,13 @@ Dokumen ini mencatat ringkasan status hasil pengerjaan dan audit Fase 1 hingga F
 - **Fase 7 (Panel Korporat + Semua Role)**: Pemisahan payload & `settings` per role (`COMPANY_MAIN`, `ADMIN_MEMBER`, `CONSULTANT`, `DEVELOPER`), anti-race & blokir self-review/impersonate pada review deposit/WD, proteksi target kontrol & impersonate, sinkronisasi `WD_COMPANY_SHARE_PERCENT` + `WD_DEVELOPER_SHARE_PERCENT = 100`, dan cursor pagination direktori member tersamar.
 
 ## Catatan Operasional, Hal Belum Terverifikasi, & Ceklis Sebelum Deploy
-1. **Stack & Keamanan Terkini (29 Desember 2026)**: Next.js `16.5.3` (Turbopack) + Zod `4.6.7` dengan `npm audit` `0` kerentanan, header `CSP`/`X-Frame-Options`/`nosniff`/`HSTS` (production HTTPS), serta endpoint monitoring `GET /api/health`.
-2. **Baseline Migrasi & Prosedur Backup/Restore**:
+1. **Stack & Keamanan Terkini (30 Desember 2026)**: Next.js `16.5.3` (Turbopack) + Zod `4.6.7` (`18` halaman, `53` API route, `119/119` unit & integration test lolos), header `CSP`/`X-Frame-Options`/`nosniff`/`HSTS` (production HTTPS), serta endpoint monitoring `GET /api/health`.
+2. **Fitur Operasional & Pengendalian Tambahan Pasca-Fase 7**:
+   - **Payment Gateway & Biaya Bank**: Kanal deposit manual/QRIS/VA dan disbursement WD (Xendit + mock lokal) dengan biaya bank bawaan `Rp5.000` serta **Saldo Pengembang** gabungan.
+   - **Maker-Checker & Anti-Fraud**: Persetujuan dua pemeriksa berbeda untuk WD `>= Rp2.000.000`, blokir duplikat WA/rekening, hash bukti SHA-256, dan cooldown WD 24 jam pasca-unlock rekening.
+   - **Member Promosi, Indikator Kas, & Tugas Admin**: `/corporate/promo` (kuota 10% + auto-split `<=25` + worker heartbeat), snapshot kas bank riil di `/corporate/finance`, serta `/corporate/tasks`.
+   - **Privasi, Notifikasi, & Backup Otomatis**: Ekspor data JSON mandiri & anonimisasi aman ledger/FIFO, notifikasi sinkron DB (`lastNotifSeenAt`) + opt-out + adapter email opsional, serta `scripts/backup-arunika.mjs` (AES-256-GCM + SHA-256).
+3. **Baseline Migrasi & Prosedur Backup/Restore**:
    - Baseline skema tersedia di `prisma/migrations/0001_baseline/`.
    - DB baru: `npx prisma migrate deploy`. DB eksisting hasil `db push`: `npx prisma migrate resolve --applied 0001_baseline && npx prisma migrate deploy`.
    - Wajib backup `pg_dump` sebelum migrasi dan siapkan `pg_restore` untuk rollback bila terjadi kegagalan.

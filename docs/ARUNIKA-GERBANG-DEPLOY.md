@@ -25,7 +25,7 @@ Status audit terakhir: **siap bersyarat**. Dokumen ini adalah ceklis go/no-go se
 | eBook bagikan | Judul yang hak distribusinya aman untuk pratinjau | Belum; saat audit 0 judul diizinkan |
 | Google Login | Domain produksi dimasukkan ke Authorized JavaScript Origins | Menunggu domain |
 | Lupa password | Terima bantuan admin via WA untuk launch, atau buat email/OTP dulu | Perlu keputusan |
-| Nominal besar | Terima RBAC saat ini, atau buat maker-checker dulu | Perlu keputusan |
+| Nominal besar | **Maker-checker WD minimal Rp2.000.000 sudah aktif** (2 pemeriksa berbeda) | Aktif di kode; verifikasi pembagian akun admin |
 | Go-live | Tanggal/jam dan penanggung jawab pantauan awal | Belum |
 
 ## Environment produksi
@@ -41,6 +41,19 @@ NEXT_PUBLIC_APP_URL=https://DOMAIN_FINAL
 APP_URL=https://DOMAIN_FINAL
 NEXT_PUBLIC_GOOGLE_CLIENT_ID=CLIENT_ID_GOOGLE
 NEXT_PUBLIC_APP_NAME=ARUNIKA
+EMAIL_NOTIFICATIONS_ENABLED=false
+EMAIL_PROVIDER=none
+EMAIL_FROM=
+RESEND_API_KEY=
+BACKUP_ENCRYPTION_KEY=ISI_ACAK_MINIMAL_16_KARAKTER
+BACKUP_DIR=/var/backups/arunika/local
+BACKUP_OFFSERVER_DIR=/mnt/offserver-backups/arunika
+BACKUP_STORAGE_DIR=storage
+BACKUP_RETENTION_DAYS=30
+BACKUP_DISK_WARN_PCT=80
+BACKUP_ALERT_WEBHOOK_URL=
+OPS_ALERT_WEBHOOK_URL=
+HEALTH_CHECK_URL=https://DOMAIN_FINAL/api/health
 ```
 
 Catatan:
@@ -61,12 +74,15 @@ Catatan:
 7. Salin `storage/ebooks/` dan `storage/ebooks-pages/` ke volume persisten server. Pastikan folder bukti transfer, lampiran chat, dan QRIS dapat ditulis aplikasi tetapi tidak publik.
 8. Jalankan `npm ci` lalu `npm run build` sesudah `NEXT_PUBLIC_APP_URL` benar.
 9. Jalankan satu instance saja dengan PM2/systemd, `instances=1`, restart otomatis, dan log rotation.
-10. Pasang cron backup harian database dan `storage/` ke lokasi off-server, retensi minimal 14-30 hari.
+10. Pasang cron/systemd backup harian `scripts/backup-arunika.mjs` (database + `storage/` terenkripsi AES-256-GCM & checksum SHA-256) ke lokasi off-server, retensi minimal 14–30 hari (`BACKUP_DISK_WARN_PCT=80`).
 11. Pasang uptime monitor eksternal ke `GET /api/health` dan alert error 5xx.
-12. Buat akun korporat produksi baru dengan password unik. Jangan memakai password akun test.
-13. Atur rekening/QRIS resmi perusahaan lalu kunci pengaturan pembayaran.
-14. Pastikan tepat 2 eBook starter aktif dan hanya judul berhak distribusi yang diizinkan dibagikan.
-15. Smoke test semua role sebelum pengumuman.
+12. Pastikan `EMAIL_NOTIFICATIONS_ENABLED=false` bila SMTP/Resend belum dikonfigurasi (atau isi `EMAIL_FROM` + `RESEND_API_KEY` bila diaktifkan).
+13. Buat akun korporat produksi baru dengan password unik. Jangan memakai password akun test.
+14. Atur rekening/QRIS resmi perusahaan lalu kunci pengaturan pembayaran.
+15. Input **Snapshot Kas Bank Riil** awal di `/corporate/finance` (SOP: perbarui minimal harian/setiap rekonsiliasi agar indikator rasio kas tidak basi `>24 jam`).
+16. Pantau status **Worker Member Promosi** di `/corporate/promo` & `/corporate/tasks` bila ada batch promosi aktif.
+17. Pastikan tepat 2 eBook starter aktif dan hanya judul berhak distribusi yang diizinkan dibagikan.
+18. Smoke test semua role sebelum pengumuman.
 
 ## Smoke test go-live
 
@@ -123,15 +139,17 @@ Go-live hanya bila semua ini benar:
 - [ ] Akun korporat produksi baru siap.
 - [ ] Rekening/QRIS resmi terkunci.
 - [ ] Dua starter aktif dan izin bagikan eBook diputuskan.
-- [ ] Monitoring health, alert, log rotation, dan backup otomatis aktif.
+- [ ] Monitoring health, alert, log rotation, dan backup terenkripsi (`scripts/backup-arunika.mjs`) aktif.
+- [ ] SOP Snapshot Kas Bank Riil, pemantauan Worker Member Promosi, & status Email Adapter diverifikasi.
+- [ ] Maker-checker WD minimal Rp2.000.000 diuji dengan dua akun pemeriksa berbeda.
 - [ ] Smoke test publik, member, dan korporat lolos.
 - [ ] Penanggung jawab pantauan awal dan prosedur freeze/rollback disepakati.
 
 ## Aktivasi Payment Gateway Otomatis (Xendit Sandbox / Production)
 
 1. **Environment Server** (isi di server saja, jangan commit):
-   - `PAYMENT_GATEWAY_PROVIDER=xendit`
    - `PAYMENT_GATEWAY_MODE=sandbox` *(ganti `production` saat live)*
+   - `PAYMENT_GATEWAY_ALLOW_MOCK=false` *(wajib `false` di produksi)*
    - `XENDIT_SECRET_KEY=...` *(Secret Key dari Dashboard Xendit)*
    - `XENDIT_WEBHOOK_TOKEN=...` *(Callback Verification Token dari Xendit)*
    - `XENDIT_QRIS_ENABLED=true`

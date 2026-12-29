@@ -1,8 +1,8 @@
 # ARUNIKA — Platform Komunitas Jaringan 3-Tahap
 
 > **Repositori:** https://github.com/holisahmad/arunika  
-> **Status Proyek:** Fase 1–7, Audit Keamanan/E2E/Backend, Member UX, Materi Marketing, Panel Keuangan, & Pratinjau eBook Selesai (Pra-Deploy)  
-> **Arsitektur:** Next.js 16.5.3 (App Router · Turbopack) · React 19 · TypeScript · Zod 4.6.7 · Prisma ORM 6 · PostgreSQL 17 · Tailwind CSS
+> **Status Proyek:** Fase 1–7, Gateway Xendit, Maker-Checker & Anti-Fraud, Member Promosi Worker, Indikator Kas, Privasi/Anonimisasi, Dashboard Tugas Admin, Otomasi Backup, Pusat Notifikasi, serta Audit Skala/Visual/Ketentuan Selesai (Pra-Deploy)  
+> **Arsitektur:** Next.js 16.5.3 (App Router · Turbopack · 49 rute build: 18 halaman & 53 API route) · React 19 · TypeScript · Zod 4.6.7 · Prisma ORM 6 · PostgreSQL 17 · Tailwind CSS
 
 ---
 
@@ -28,7 +28,7 @@
    - **Profil, Keamanan, & Lock Rekening (Fase 4)**: `PATCH /api/profile` (kota & WA ternormalisasi), buat/ubah password dengan invalidasi sesi perangkat lain, blokir aksi sensitif saat impersonate, validasi bank/e-wallet Indonesia + row lock transaksi.
    - **Perpustakaan eBook & Reader (Fase 5)**: 2 eBook Starter gratis 30 hari untuk akun non-aktif, kuota fase 20/30/50 permanen setelah aktif/reset, halaman reader full-page WebP ber-watermark korporat + overlay `@username`, jalur PDF stream ditutup (`403`) untuk member, kelola & ranking admin di `/corporate/ebooks`.
    - **Help & Ruang Chat Admin (Fase 6)**: Satu workflow tiket terpadu (`/help`), otorisasi lampiran chat per tiket non-internal, dan ruang chat admin 3-kolom di `/corporate/chat` (inbox, percakapan + catatan internal + template cepat + shortcut keyboard, konteks member tersamar).
-   - **Panel Korporat, Keuangan, & Marketing**: Pemisahan payload/settings per role, anti-race review deposit/WD, direktori member tersamar, kontrol freeze/suspend/unlock beraudit, **Panel Keuangan** (`/corporate/finance`) dengan rekonsiliasi Seimbang & ekspor CSV sesuai role, **Materi Presentasi** (`/marketing`), **Bagikan Pratinjau Terbatas eBook** (`/preview/[token]`), serta **Monitoring Kesehatan** (`GET /api/health`).
+   - **Panel Korporat, Keuangan, & Marketing**: Pemisahan payload/settings per role, anti-race review deposit/WD, **Maker-Checker** WD `>= Rp2.000.000` (dua pemeriksa berbeda), **Anti-Fraud** (blokir duplikat WA/rekening lintas akun & hash bukti SHA-256), kontrol freeze/suspend/unlock beraudit + cooldown WD 24 jam, **Panel Keuangan** (`/corporate/finance`) dengan **Indikator Peringatan Kas** (snapshot kas bank riil & rekonsiliasi Seimbang `Rp0`), **Dashboard Tugas Terpadu** (`/corporate/tasks`), **Member Promosi Perusahaan** (`/corporate/promo`, kuota kumulatif 10% + auto-split `<=25` + worker DB heartbeat), **Payment Gateway Xendit** (`QRIS` / `VA` / `Disbursement` + biaya bank bawaan `Rp5.000` + Saldo Pengembang gabungan), **Materi Presentasi** (`/marketing`), **Bagikan Pratinjau Terbatas** (`/preview/[token]`), **Hak Privasi** (ekspor JSON mandiri & anonimisasi aman ledger/FIFO), **Pusat Notifikasi Sinkron DB** (`lastNotifSeenAt`, opt-out, adapter email opsional), **Otomasi Backup Terenkripsi** (`scripts/backup-arunika.mjs`), serta **Monitoring Kesehatan** (`GET /api/health`).
 
 ---
 
@@ -64,12 +64,13 @@
    - `SEED_DEFAULT_PASSWORD` untuk `node scripts/seed.mjs` (akun awal lokal).
    - `SIM_MEMBER_PASSWORD` untuk `node scripts/simulate-operations.mjs`.
    - `TEST_MEMBER_PASSWORD` dan `TEST_CORP_PASSWORD` untuk `node scripts/test-e2e-blackbox.mjs`.
-5. **Jalankan Pengembangan / Verifikasi**
+5. **Jalankan Pengembangan / Verifikasi / Backup**
    ```bash
-   npm run dev        # development server
-   npm run typecheck  # tsc --noEmit
-   npm test           # 88/88 unit & integration tests
-   npm run build      # production build (Next.js 16.5.3 Turbopack)
+   npm run dev            # development server
+   npm run typecheck      # tsc --noEmit
+   npm test               # 119/119 unit & integration tests (32 berkas)
+   npm run build          # production build (Next.js 16.5.3 Turbopack · 49 rute)
+   npm run backup:dry-run # cek kesiapan backup lokal & kapasitas disk
    ```
 
 ---
@@ -118,11 +119,12 @@ Folder berikut sengaja di-ignore di `.gitignore` agar repositori tetap ringan da
 
 ## Indeks Dokumentasi Teknis
 
-1. [PROJECT_STATUS.md](file:///d:/project-code/www/arunika/PROJECT_STATUS.md) — Status seluruh fase proyek & hasil verifikasi
-2. [docs/ARUNIKA-STATUS-VERIFIKASI.md](file:///d:/project-code/www/arunika/docs/ARUNIKA-STATUS-VERIFIKASI.md) — Catatan verifikasi akhir & kesiapan pra-deploy
-3. [docs/EBOOK-IDM-ANALYSIS.md](file:///d:/project-code/www/arunika/docs/EBOOK-IDM-ANALYSIS.md) — Arsitektur konversi WebP watermark korporat & operasional eBook
-4. [docs/01-PRD-REQUIREMENTS.md](file:///d:/project-code/www/arunika/docs/01-PRD-REQUIREMENTS.md) — PRD & RBAC 5 Role
-5. [docs/02-BUSINESS-LOGIC-ENGINE.md](file:///d:/project-code/www/arunika/docs/02-BUSINESS-LOGIC-ENGINE.md) — Aturan matematis FIFO 5-slot, WD 10%, & Auto-Reset
-6. [docs/03-DATABASE-SCHEMA.md](file:///d:/project-code/www/arunika/docs/03-DATABASE-SCHEMA.md) — Desain skema PostgreSQL
-7. [docs/04-SECURITY-AND-ANTIDDOS.md](file:///d:/project-code/www/arunika/docs/04-SECURITY-AND-ANTIDDOS.md) — Standar keamanan berlapis
-8. [AGENTS.md](file:///d:/project-code/www/arunika/AGENTS.md) — Pedoman engineering wajib
+1. [PROJECT_STATUS.md](./PROJECT_STATUS.md) — Status seluruh fase proyek & hasil verifikasi
+2. [docs/ARUNIKA-STATUS-VERIFIKASI.md](./docs/ARUNIKA-STATUS-VERIFIKASI.md) — Catatan verifikasi akhir & kesiapan pra-deploy
+3. [docs/ARUNIKA-GERBANG-DEPLOY.md](./docs/ARUNIKA-GERBANG-DEPLOY.md) — Gerbang go/no-go & urutan deploy produksi
+4. [docs/EBOOK-IDM-ANALYSIS.md](./docs/EBOOK-IDM-ANALYSIS.md) — Arsitektur konversi WebP watermark korporat & operasional eBook
+5. [docs/01-PRD-REQUIREMENTS.md](./docs/01-PRD-REQUIREMENTS.md) — PRD & RBAC 5 Role
+6. [docs/02-BUSINESS-LOGIC-ENGINE.md](./docs/02-BUSINESS-LOGIC-ENGINE.md) — Aturan matematis FIFO 5-slot, WD 10%, & Auto-Reset
+7. [docs/03-DATABASE-SCHEMA.md](./docs/03-DATABASE-SCHEMA.md) — Desain skema PostgreSQL
+8. [docs/04-SECURITY-AND-ANTIDDOS.md](./docs/04-SECURITY-AND-ANTIDDOS.md) — Standar keamanan berlapis
+9. [AGENTS.md](./AGENTS.md) — Pedoman engineering wajib

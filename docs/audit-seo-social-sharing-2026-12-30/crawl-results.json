@@ -1,0 +1,240 @@
+{
+  "crawl": [
+    {
+      "route": "/",
+      "status": 200,
+      "xRobotsTag": null,
+      "meta": {
+        "title": "FIFO GLOBAL — Sistem Limpahan Mitra Global Tahapan Otomatis",
+        "description": "Platform komunitas jaringan 3-tahap berbasis antrean adil, dilengkapi edukasi eBook eksklusif &amp; sistem keamanan berlapis.",
+        "robots": null,
+        "canonical": "http://localhost:3000",
+        "ogTitle": "FIFO GLOBAL — Sistem Limpahan Mitra Global Tahapan Otomatis",
+        "ogDesc": "Platform komunitas jaringan 3-tahap berbasis antrean adil, dilengkapi edukasi eBook eksklusif &amp; sistem keamanan berlapis.",
+        "ogImage": "http://localhost:3000/images/hero-parallax.webp",
+        "ogUrl": null,
+        "twitterCard": "summary_large_image",
+        "twitterImage": "http://localhost:3000/images/hero-parallax.webp",
+        "hasJsonLd": false,
+        "hasLocalhost": true
+      }
+    },
+    {
+      "route": "/r/seomember1",
+      "status": 200,
+      "xRobotsTag": null,
+      "meta": {
+        "title": "Undangan Rina Kusuma (@seomember1) — FIFO GLOBAL",
+        "description": "Diajak oleh Rina Kusuma (@seomember1) bergabung di FIFO GLOBAL: antrean FIFO 5 mitra, 3 tahap transparan, dan perpustakaan eBook komunitas.",
+        "robots": null,
+        "canonical": "http://localhost:3000/r/seomember1",
+        "ogTitle": "Undangan Rina Kusuma (@seomember1) — FIFO GLOBAL",
+        "ogDesc": "Diajak oleh Rina Kusuma (@seomember1) bergabung di FIFO GLOBAL: antrean FIFO 5 mitra, 3 tahap transparan, dan perpustakaan eBook komunitas.",
+        "ogImage": "http://localhost:3000/images/hero-parallax.webp",
+        "ogUrl": null,
+        "twitterCard": "summary_large_image",
+        "twitterImage": "http://localhost:3000/images/hero-parallax.webp",
+        "hasJsonLd": false,
+        "hasLocalhost": true
+      }
+    },
+    {
+      "route": "/r/promotest1",
+      "status": 404,
+      "xRobotsTag": null,
+      "meta": {
+        "title": "FIFO GLOBAL — Sistem Limpahan Mitra Global Tahapan Otomatis",
+        "description": "Platform komunitas jaringan 3-tahap berbasis antrean adil, dilengkapi edukasi eBook eksklusif &amp; sistem keamanan berlapis.",
+        "robots": "noindex",
+        "canonical": null,
+        "ogTitle": null,
+        "ogDesc": null,
+        "ogImage": null,
+        "ogUrl": null,
+        "twitterCard": null,
+        "twitterImage": null,
+        "hasJsonLd": false,
+        "hasLocalhost": false
+      }
+    },
+    {
+      "route": "/ketentuan",
+      "status": 200,
+      "xRobotsTag": null,
+      "meta": {
+        "title": "FIFO GLOBAL — Sistem Limpahan Mitra Global Tahapan Otomatis",
+        "description": "Platform komunitas jaringan 3-tahap berbasis antrean adil, dilengkapi edukasi eBook eksklusif &amp; sistem keamanan berlapis.",
+        "robots": null,
+        "canonical": null,
+        "ogTitle": null,
+        "ogDesc": null,
+        "ogImage": null,
+        "ogUrl": null,
+        "twitterCard": null,
+        "twitterImage": null,
+        "hasJsonLd": false,
+        "hasLocalhost": false
+      }
+    },
+    {
+      "route": "/help",
+      "status": 200,
+      "xRobotsTag": null,
+      "meta": {
+        "title": "FIFO GLOBAL — Sistem Limpahan Mitra Global Tahapan Otomatis",
+        "description": "Platform komunitas jaringan 3-tahap berbasis antrean adil, dilengkapi edukasi eBook eksklusif &amp; sistem keamanan berlapis.",
+        "robots": null,
+        "canonical": null,
+        "ogTitle": null,
+        "ogDesc": null,
+        "ogImage": null,
+        "ogUrl": null,
+        "twitterCard": null,
+        "twitterImage": null,
+        "hasJsonLd": false,
+        "hasLocalhost": false
+      }
+    },
+    {
+      "route": "/login",
+      "status": 200,
+      "xRobotsTag": null,
+      "meta": {
+        "title": "FIFO GLOBAL — Sistem Limpahan Mitra Global Tahapan Otomatis",
+        "description": "Platform komunitas jaringan 3-tahap berbasis antrean adil, dilengkapi edukasi eBook eksklusif &amp; sistem keamanan berlapis.",
+        "robots": null,
+        "canonical": null,
+        "ogTitle": null,
+        "ogDesc": null,
+        "ogImage": null,
+        "ogUrl": null,
+        "twitterCard": null,
+        "twitterImage": null,
+        "hasJsonLd": false,
+        "hasLocalhost": false
+      }
+    },
+    {
+      "route": "/register",
+      "status": 200,
+      "xRobotsTag": null,
+      "meta": {
+        "title": "FIFO GLOBAL — Sistem Limpahan Mitra Global Tahapan Otomatis",
+        "description": "Platform komunitas jaringan 3-tahap berbasis antrean adil, dilengkapi edukasi eBook eksklusif &amp; sistem keamanan berlapis.",
+        "robots": null,
+        "canonical": null,
+        "ogTitle": null,
+        "ogDesc": null,
+        "ogImage": null,
+        "ogUrl": null,
+        "twitterCard": null,
+        "twitterImage": null,
+        "hasJsonLd": false,
+        "hasLocalhost": false
+      }
+    },
+    {
+      "route": "/preview/seo-preview-token-1",
+      "status": 200,
+      "xRobotsTag": null,
+      "meta": {
+        "title": "Pratinjau: 100 Kesalahan Fatal Trader Saham · FIFO GLOBAL",
+        "description": "Dibagikan oleh Rina Kusuma. Panduan edukasi analisis risiko pasar modal.",
+        "robots": "noindex, nofollow",
+        "canonical": null,
+        "ogTitle": "Pratinjau: 100 Kesalahan Fatal Trader Saham · FIFO GLOBAL",
+        "ogDesc": "Dibagikan oleh Rina Kusuma. Panduan edukasi analisis risiko pasar modal.",
+        "ogImage": "http://localhost:3000/api/preview/seo-preview-token-1/cover",
+        "ogUrl": null,
+        "twitterCard": "summary_large_image",
+        "twitterImage": "http://localhost:3000/api/preview/seo-preview-token-1/cover",
+        "hasJsonLd": false,
+        "hasLocalhost": true
+      }
+    },
+    {
+      "route": "/dashboard",
+      "status": 200,
+      "xRobotsTag": null,
+      "meta": {
+        "title": "FIFO GLOBAL — Sistem Limpahan Mitra Global Tahapan Otomatis",
+        "description": "Platform komunitas jaringan 3-tahap berbasis antrean adil, dilengkapi edukasi eBook eksklusif &amp; sistem keamanan berlapis.",
+        "robots": null,
+        "canonical": null,
+        "ogTitle": null,
+        "ogDesc": null,
+        "ogImage": null,
+        "ogUrl": null,
+        "twitterCard": null,
+        "twitterImage": null,
+        "hasJsonLd": false,
+        "hasLocalhost": false
+      }
+    },
+    {
+      "route": "/corporate",
+      "status": 200,
+      "xRobotsTag": null,
+      "meta": {
+        "title": "FIFO GLOBAL — Sistem Limpahan Mitra Global Tahapan Otomatis",
+        "description": "Platform komunitas jaringan 3-tahap berbasis antrean adil, dilengkapi edukasi eBook eksklusif &amp; sistem keamanan berlapis.",
+        "robots": null,
+        "canonical": null,
+        "ogTitle": null,
+        "ogDesc": null,
+        "ogImage": null,
+        "ogUrl": null,
+        "twitterCard": null,
+        "twitterImage": null,
+        "hasJsonLd": false,
+        "hasLocalhost": false
+      }
+    },
+    {
+      "route": "/ebooks/scale-ebook-1/read",
+      "status": 200,
+      "xRobotsTag": null,
+      "meta": {
+        "title": "FIFO GLOBAL — Sistem Limpahan Mitra Global Tahapan Otomatis",
+        "description": "Platform komunitas jaringan 3-tahap berbasis antrean adil, dilengkapi edukasi eBook eksklusif &amp; sistem keamanan berlapis.",
+        "robots": null,
+        "canonical": null,
+        "ogTitle": null,
+        "ogDesc": null,
+        "ogImage": null,
+        "ogUrl": null,
+        "twitterCard": null,
+        "twitterImage": null,
+        "hasJsonLd": false,
+        "hasLocalhost": false
+      }
+    }
+  ],
+  "robotsTxt": "User-Agent: *\nAllow: /\nAllow: /ketentuan\nAllow: /help\nDisallow: /dashboard\nDisallow: /corporate\nDisallow: /marketing\nDisallow: /ebooks\nDisallow: /buat-password-baru\nDisallow: /api/\nDisallow: /preview/\n\nSitemap: http://localhost:3000/sitemap.xml\n",
+  "sitemapXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n<url>\n<loc>http://localhost:3000/</loc>\n<lastmod>2026-12-29T22:50:08.484Z</lastmod>\n<changefreq>weekly</changefreq>\n<priority>1</priority>\n</url>\n<url>\n<loc>http://localhost:3000/ketentuan</loc>\n<lastmod>2026-12-29T22:50:08.484Z</lastmod>\n<changefreq>monthly</changefreq>\n<priority>0.6</priority>\n</url>\n<url>\n<loc>http://localhost:3000/help</loc>\n<lastmod>2026-12-29T22:50:08.484Z</lastmod>\n<changefreq>weekly</changefreq>\n<priority>0.7</priority>\n</url>\n</urlset>\n",
+  "ogImage": {
+    "status": 200,
+    "cacheControl": "public, max-age=0",
+    "width": 1200,
+    "height": 640,
+    "format": "webp",
+    "sizeBytes": 7024
+  },
+  "visual": [
+    {
+      "path": "/",
+      "overflowPx": 0,
+      "file": "landing-414x896.png"
+    },
+    {
+      "path": "/r/seomember1",
+      "overflowPx": 0,
+      "file": "referral-414x896.png"
+    },
+    {
+      "path": "/preview/seo-preview-token-1",
+      "overflowPx": 0,
+      "file": "preview-414x896.png"
+    }
+  ]
+}

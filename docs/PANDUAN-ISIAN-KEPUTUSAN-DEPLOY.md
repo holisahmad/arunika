@@ -89,16 +89,12 @@ Rekomendasi Muse: launch dengan bantuan admin dulu bila target go-live dekat, ka
 
 ## 8. Nominal besar dan maker-checker
 
-Pilih satu:
+- **Status Sistem Saat Ini**: **Maker-checker dua orang berbeda sudah aktif** di sistem untuk penarikan dana (WD) minimal **Rp2.000.000** (dan batch Member Promosi >= Rp2.000.000).
+- **Konfirmasi Operasional Sebelum Launch**:
+  - [ ] Pastikan pemeriksa pertama dan penyetuju kedua dipegang oleh dua akun/orang berbeda (`ADMIN_MEMBER` / `DEVELOPER`) agar pemisahan tugas berjalan nyata.
+  - Ambang tambahan atau catatan khusus (jika ada): 
 
-- [ ] Launch dengan RBAC saat ini dan penanda nominal besar di Panel Keuangan.
-- [ ] Buat maker-checker sebelum launch: pengaju/pemeriksa dan penyetuju harus orang berbeda untuk nominal di atas ambang.
-- [ ] Launch RBAC saat ini, maker-checker menyusul.
-
-- Ambang nominal besar yang diinginkan: Rp
-- Role yang boleh menjadi penyetuju kedua: 
-
-Rekomendasi Muse: bila Admin Member dan Developer dipegang orang berbeda, maker-checker layak dibuat sebelum uang nyata besar masuk. Bila semua dipegang orang yang sama, maker-checker hanya menambah langkah tanpa keamanan nyata.
+Catatan: bila semua akun pemeriksa dipegang orang yang sama, kontrol dua tahap hanya menjadi formalitas administratif; pastikan pembagian tanggung jawab tim admin dicatat di Bagian 4.
 
 ## 9. Monitoring dan pantauan awal
 
