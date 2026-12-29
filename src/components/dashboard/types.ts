@@ -87,6 +87,7 @@ export interface DashboardData {
             fullName: string;
             city: string;
             isSuspended?: boolean;
+            accountType?: "ORGANIC" | "PROMO";
           };
         };
       }>;

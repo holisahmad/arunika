@@ -284,8 +284,15 @@ export function NetworkTab({ data, landingUrl }: NetworkTabProps) {
                     className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E5E7EB] flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
-                      <div className="font-semibold text-sm text-zinc-900 truncate">
-                        {child.cycle.user.fullName}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-sm text-zinc-900 truncate">
+                          {child.cycle.user.fullName}
+                        </span>
+                        {child.cycle.user.accountType === "PROMO" && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-800">
+                            Posisi Promosi
+                          </span>
+                        )}
                       </div>
                       <div className="text-xs text-zinc-500 mt-0.5 truncate">
                         @{child.cycle.user.username} · {child.cycle.user.city}
@@ -329,7 +336,14 @@ export function NetworkTab({ data, landingUrl }: NetworkTabProps) {
                     return (
                       <tr key={child.id} className="hover:bg-zinc-50/70">
                         <td className="py-3 px-3 font-semibold text-zinc-900">
-                          {child.cycle.user.fullName}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span>{child.cycle.user.fullName}</span>
+                            {child.cycle.user.accountType === "PROMO" && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-800">
+                                Posisi Promosi
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3 px-3 text-zinc-600">
                           @{child.cycle.user.username}

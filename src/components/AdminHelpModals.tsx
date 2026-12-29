@@ -29,6 +29,7 @@ export interface CorporateMemberRow {
   fullName: string;
   city: string;
   role?: string;
+  accountType?: "ORGANIC" | "PROMO";
   maskedWa?: string;
   referredBy?: { username: string; fullName: string } | null;
   cycleStatus?: string;

@@ -23,7 +23,13 @@ CREATE TYPE "TicketCategory" AS ENUM ('DEPOSIT', 'WITHDRAWAL', 'BANK_LOCK', 'EBO
 CREATE TYPE "TicketPriority" AS ENUM ('LOW', 'NORMAL', 'HIGH', 'URGENT');
 
 -- CreateEnum
-CREATE TYPE "LedgerBucket" AS ENUM ('REFERRAL_BALANCE', 'CYCLE_WITHDRAWABLE', 'LOCKED_STAGE', 'CONSULTANT_BALANCE', 'DEVELOPER_BALANCE', 'COMPANY_POOL', 'UNIQUE_CODE_POOL', 'DEVELOPER_FEE', 'DEVELOPER_BANK_FEE');
+CREATE TYPE "LedgerBucket" AS ENUM ('REFERRAL_BALANCE', 'CYCLE_WITHDRAWABLE', 'LOCKED_STAGE', 'CONSULTANT_BALANCE', 'DEVELOPER_BALANCE', 'COMPANY_POOL', 'UNIQUE_CODE_POOL', 'DEVELOPER_FEE', 'DEVELOPER_BANK_FEE', 'PROMO_RETURN');
+
+-- CreateEnum
+CREATE TYPE "AccountType" AS ENUM ('ORGANIC', 'PROMO');
+
+-- CreateEnum
+CREATE TYPE "PromoBatchStatus" AS ENUM ('PENDING_SECOND_APPROVAL', 'ACTIVE', 'COMPLETED', 'CANCELLED');
 
 -- CreateTable
 CREATE TABLE "User" (
@@ -36,6 +42,8 @@ CREATE TABLE "User" (
     "waNumber" TEXT NOT NULL,
     "city" TEXT NOT NULL,
     "role" "UserRole" NOT NULL DEFAULT 'MEMBER',
+    "accountType" "AccountType" NOT NULL DEFAULT 'ORGANIC',
+    "promoBatchId" TEXT,
     "referralCode" TEXT NOT NULL,
     "referredById" TEXT,
     "sourceChannel" TEXT,
@@ -138,6 +146,8 @@ CREATE TABLE "Deposit" (
     "gatewaySummaryJson" TEXT,
     "proofImageUrl" TEXT NOT NULL DEFAULT '',
     "proofHash" TEXT,
+    "fundingSource" TEXT NOT NULL DEFAULT 'USER',
+    "promoBatchId" TEXT,
     "status" "DepositStatus" NOT NULL DEFAULT 'PENDING',
     "rejectReason" TEXT,
     "reviewedById" TEXT,
@@ -160,6 +170,7 @@ CREATE TABLE "Withdrawal" (
     "netAmount" INTEGER NOT NULL,
     "bankSnapshotJson" TEXT NOT NULL,
     "status" "WithdrawalStatus" NOT NULL DEFAULT 'PENDING',
+    "promoBatchId" TEXT,
     "provider" TEXT,
     "externalId" TEXT,
     "gatewayStatus" TEXT,
@@ -176,6 +187,34 @@ CREATE TABLE "Withdrawal" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "Withdrawal_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "PromoBatch" (
+    "id" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
+    "kind" TEXT NOT NULL DEFAULT 'NEW',
+    "creatorId" TEXT NOT NULL,
+    "accountCount" INTEGER NOT NULL,
+    "perAccountCost" INTEGER NOT NULL,
+    "totalEstimatedCost" INTEGER NOT NULL,
+    "totalActualCost" INTEGER NOT NULL DEFAULT 0,
+    "companyFreeCashSnapshot" INTEGER NOT NULL,
+    "wdReserveSnapshot" INTEGER NOT NULL,
+    "budgetLimitSnapshot" INTEGER NOT NULL,
+    "budgetUsedBeforeSnapshot" INTEGER NOT NULL,
+    "status" "PromoBatchStatus" NOT NULL DEFAULT 'ACTIVE',
+    "requiresSecondApproval" BOOLEAN NOT NULL DEFAULT false,
+    "firstCheckedById" TEXT,
+    "firstCheckedAt" TIMESTAMP(3),
+    "approvedById" TEXT,
+    "approvedAt" TIMESTAMP(3),
+    "activatedAt" TIMESTAMP(3),
+    "idempotencyKey" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "PromoBatch_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -348,6 +387,12 @@ CREATE UNIQUE INDEX "User_referralCode_key" ON "User"("referralCode");
 CREATE INDEX "User_role_idx" ON "User"("role");
 
 -- CreateIndex
+CREATE INDEX "User_accountType_idx" ON "User"("accountType");
+
+-- CreateIndex
+CREATE INDEX "User_promoBatchId_idx" ON "User"("promoBatchId");
+
+-- CreateIndex
 CREATE INDEX "User_city_idx" ON "User"("city");
 
 -- CreateIndex
@@ -405,6 +450,12 @@ CREATE INDEX "Deposit_proofHash_idx" ON "Deposit"("proofHash");
 CREATE INDEX "Deposit_gatewayStatus_idx" ON "Deposit"("gatewayStatus");
 
 -- CreateIndex
+CREATE INDEX "Deposit_fundingSource_idx" ON "Deposit"("fundingSource");
+
+-- CreateIndex
+CREATE INDEX "Deposit_promoBatchId_idx" ON "Deposit"("promoBatchId");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "Withdrawal_externalId_key" ON "Withdrawal"("externalId");
 
 -- CreateIndex
@@ -415,6 +466,21 @@ CREATE INDEX "Withdrawal_userId_createdAt_idx" ON "Withdrawal"("userId", "create
 
 -- CreateIndex
 CREATE INDEX "Withdrawal_gatewayStatus_idx" ON "Withdrawal"("gatewayStatus");
+
+-- CreateIndex
+CREATE INDEX "Withdrawal_promoBatchId_idx" ON "Withdrawal"("promoBatchId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "PromoBatch_code_key" ON "PromoBatch"("code");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "PromoBatch_idempotencyKey_key" ON "PromoBatch"("idempotencyKey");
+
+-- CreateIndex
+CREATE INDEX "PromoBatch_status_createdAt_idx" ON "PromoBatch"("status", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "PromoBatch_creatorId_idx" ON "PromoBatch"("creatorId");
 
 -- CreateIndex
 CREATE INDEX "LedgerTransaction_userId_createdAt_idx" ON "LedgerTransaction"("userId", "createdAt");
@@ -489,6 +555,9 @@ CREATE INDEX "AuditLog_actorId_createdAt_idx" ON "AuditLog"("actorId", "createdA
 CREATE INDEX "AuditLog_action_createdAt_idx" ON "AuditLog"("action", "createdAt");
 
 -- AddForeignKey
+ALTER TABLE "User" ADD CONSTRAINT "User_promoBatchId_fkey" FOREIGN KEY ("promoBatchId") REFERENCES "PromoBatch"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "User" ADD CONSTRAINT "User_referredById_fkey" FOREIGN KEY ("referredById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -523,6 +592,15 @@ ALTER TABLE "Withdrawal" ADD CONSTRAINT "Withdrawal_firstCheckedById_fkey" FOREI
 
 -- AddForeignKey
 ALTER TABLE "Withdrawal" ADD CONSTRAINT "Withdrawal_reviewedById_fkey" FOREIGN KEY ("reviewedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PromoBatch" ADD CONSTRAINT "PromoBatch_creatorId_fkey" FOREIGN KEY ("creatorId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PromoBatch" ADD CONSTRAINT "PromoBatch_firstCheckedById_fkey" FOREIGN KEY ("firstCheckedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PromoBatch" ADD CONSTRAINT "PromoBatch_approvedById_fkey" FOREIGN KEY ("approvedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "LedgerTransaction" ADD CONSTRAINT "LedgerTransaction_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;

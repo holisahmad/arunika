@@ -21,6 +21,7 @@ const getReferrerByUsername = cache(async (username: string) => {
       waNumber: true,
       referralCode: true,
       isSuspended: true,
+      accountType: true,
     },
   });
 });
@@ -33,7 +34,7 @@ export async function generateMetadata({
   const { username } = await params;
   const user = await getReferrerByUsername(username);
 
-  if (!user || user.isSuspended) {
+  if (!user || user.isSuspended || user.accountType === "PROMO") {
     return {
       title: `Undangan Tidak Ditemukan — ${BRAND_CONFIG.name}`,
     };
@@ -84,7 +85,7 @@ export default async function MemberReferralLandingPage({
     getLandingPublicData(),
   ]);
 
-  if (!user || user.isSuspended) {
+  if (!user || user.isSuspended || user.accountType === "PROMO") {
     notFound();
   }
 

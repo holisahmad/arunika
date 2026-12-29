@@ -90,6 +90,7 @@ export async function POST(request: Request) {
         id: true,
         username: true,
         role: true,
+        accountType: true,
         isSuspended: true,
         googleId: true,
         sessionVersion: true,
@@ -104,6 +105,7 @@ export async function POST(request: Request) {
           id: true,
           username: true,
           role: true,
+          accountType: true,
           isSuspended: true,
           googleId: true,
           sessionVersion: true,
@@ -111,6 +113,12 @@ export async function POST(request: Request) {
       });
 
       if (byEmail) {
+        if (byEmail.accountType === "PROMO") {
+          return NextResponse.json(
+            { error: "Akun promosi perusahaan tidak dapat login." },
+            { status: 403 }
+          );
+        }
         if (byEmail.googleId && byEmail.googleId !== sub) {
           return NextResponse.json(
             { error: "Email ini sudah terhubung dengan akun Google lain." },
@@ -124,12 +132,20 @@ export async function POST(request: Request) {
             id: true,
             username: true,
             role: true,
+            accountType: true,
             isSuspended: true,
             googleId: true,
             sessionVersion: true,
           },
         });
       }
+    }
+
+    if (user?.accountType === "PROMO") {
+      return NextResponse.json(
+        { error: "Akun promosi perusahaan tidak dapat login." },
+        { status: 403 }
+      );
     }
 
     // 3. Jika user Google baru, wajib lengkapi WA aktif + kota + persetujuan ketentuan
@@ -237,6 +253,7 @@ export async function POST(request: Request) {
               id: true,
               username: true,
               role: true,
+              accountType: true,
               isSuspended: true,
               googleId: true,
               sessionVersion: true,

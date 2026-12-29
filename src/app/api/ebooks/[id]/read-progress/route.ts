@@ -32,6 +32,13 @@ export async function POST(
   }
 
   const { id } = await context.params;
+  const userAccount = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: { accountType: true },
+  });
+  if (userAccount?.accountType === "PROMO") {
+    return NextResponse.json({ ok: true, ignored: true });
+  }
   const ebook = await prisma.ebook.findUnique({
     where: { id },
     select: { id: true, filePath: true, isActive: true, isStarter: true },

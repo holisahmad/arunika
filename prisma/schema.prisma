@@ -81,6 +81,19 @@ enum LedgerBucket {
   UNIQUE_CODE_POOL
   DEVELOPER_FEE
   DEVELOPER_BANK_FEE
+  PROMO_RETURN
+}
+
+enum AccountType {
+  ORGANIC
+  PROMO
+}
+
+enum PromoBatchStatus {
+  PENDING_SECOND_APPROVAL
+  ACTIVE
+  COMPLETED
+  CANCELLED
 }
 
 model User {
@@ -92,7 +105,10 @@ model User {
   fullName      String
   waNumber      String
   city          String
-  role          UserRole  @default(MEMBER)
+  role          UserRole    @default(MEMBER)
+  accountType   AccountType @default(ORGANIC)
+  promoBatchId  String?
+  promoBatch    PromoBatch? @relation("BatchUsers", fields: [promoBatchId], references: [id], onDelete: SetNull)
   referralCode  String    @unique
   referredById  String?
   referredBy    User?     @relation("UserReferrals", fields: [referredById], references: [id])
@@ -129,8 +145,13 @@ model User {
   assignedTickets    SupportTicket[]      @relation("TicketAssignee")
   resolvedTickets    SupportTicket[]      @relation("TicketResolver")
   auditLogsAsActor   AuditLog[]           @relation("AuditActor")
+  createdPromoBatches      PromoBatch[]   @relation("PromoBatchCreator")
+  firstCheckedPromoBatches PromoBatch[]   @relation("PromoBatchFirstChecker")
+  approvedPromoBatches     PromoBatch[]   @relation("PromoBatchApprover")
 
   @@index([role])
+  @@index([accountType])
+  @@index([promoBatchId])
   @@index([city])
   @@index([waNumber])
   @@index([referredById])
@@ -228,6 +249,8 @@ model Deposit {
   gatewaySummaryJson String?
   proofImageUrl    String        @default("")
   proofHash        String?
+  fundingSource    String        @default("USER")
+  promoBatchId     String?
   status           DepositStatus @default(PENDING)
   rejectReason     String?
   reviewedById     String?
@@ -240,6 +263,8 @@ model Deposit {
   @@index([userId, createdAt])
   @@index([proofHash])
   @@index([gatewayStatus])
+  @@index([fundingSource])
+  @@index([promoBatchId])
 }
 
 model Withdrawal {
@@ -254,6 +279,7 @@ model Withdrawal {
   netAmount            Int
   bankSnapshotJson     String
   status               WithdrawalStatus @default(PENDING)
+  promoBatchId         String?
   provider             String?
   externalId           String?          @unique
   gatewayStatus        String?
@@ -274,6 +300,40 @@ model Withdrawal {
   @@index([status, createdAt])
   @@index([userId, createdAt])
   @@index([gatewayStatus])
+  @@index([promoBatchId])
+}
+
+model PromoBatch {
+  id                       String           @id @default(cuid())
+  code                     String           @unique
+  kind                     String           @default("NEW")
+  creatorId                String
+  creator                  User             @relation("PromoBatchCreator", fields: [creatorId], references: [id])
+  accountCount             Int
+  perAccountCost           Int
+  totalEstimatedCost       Int
+  totalActualCost          Int              @default(0)
+  companyFreeCashSnapshot  Int
+  wdReserveSnapshot        Int
+  budgetLimitSnapshot      Int
+  budgetUsedBeforeSnapshot Int
+  status                   PromoBatchStatus @default(ACTIVE)
+  requiresSecondApproval   Boolean          @default(false)
+  firstCheckedById         String?
+  firstCheckedBy           User?            @relation("PromoBatchFirstChecker", fields: [firstCheckedById], references: [id])
+  firstCheckedAt           DateTime?
+  approvedById             String?
+  approvedBy               User?            @relation("PromoBatchApprover", fields: [approvedById], references: [id])
+  approvedAt               DateTime?
+  activatedAt              DateTime?
+  idempotencyKey           String           @unique
+  createdAt                DateTime         @default(now())
+  updatedAt                DateTime         @updatedAt
+
+  users                    User[]           @relation("BatchUsers")
+
+  @@index([status, createdAt])
+  @@index([creatorId])
 }
 
 model LedgerTransaction {

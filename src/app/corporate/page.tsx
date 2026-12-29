@@ -87,6 +87,7 @@ export default function CorporatePortalPage() {
   const [memberFilterCity, setMemberFilterCity] = useState("ALL");
   const [memberFilterStatus, setMemberFilterStatus] = useState("ALL");
   const [memberSearch, setMemberSearch] = useState("");
+  const [segmentView, setSegmentView] = useState<"global" | "organic" | "promo">("global");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tickets, setTickets] = useState<
     Array<{
@@ -645,6 +646,14 @@ export default function CorporatePortalPage() {
                 </Link>
               </>
             )}
+            {role === "DEVELOPER" && (
+              <Link
+                href="/corporate/promo"
+                className="inline-flex items-center min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 transition"
+              >
+                Member Promosi
+              </Link>
+            )}
           </div>
           {(role === "ADMIN_MEMBER" || role === "DEVELOPER") && (
             <nav
@@ -816,56 +825,121 @@ export default function CorporatePortalPage() {
             </div>
 
             {/* DARK FINANCIAL SUMMARY CARD */}
-            <DarkCard padding="lg" className="space-y-4">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#EF4444]">
-                DANA PERUSAHAAN
-              </div>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4">
-                  <div className="text-xs text-zinc-300">
-                    Dana masuk perusahaan
+            {(() => {
+              const segMap = overview.segmentBreakdown as
+                | Record<
+                    "global" | "organic" | "promo",
+                    {
+                      totalMembers: number;
+                      approvedDepositCount: number;
+                      totalCompanyInflow: number;
+                      companyWdFeeIncome: number;
+                      totalWdRequested: number;
+                      pendingWdCount: number;
+                      totalWdApproved: number;
+                      netCompanyRemaining: number;
+                    }
+                  >
+                | undefined;
+              const seg = segMap?.[segmentView] ?? {
+                totalMembers: Number(overview.totalMembers ?? 0),
+                approvedDepositCount: Number(overview.approvedDepositCount ?? 0),
+                totalCompanyInflow: Number(overview.totalCompanyInflow ?? 0),
+                companyWdFeeIncome: Number(overview.companyWdFeeIncome ?? 0),
+                totalWdRequested: Number(overview.totalWdRequested ?? 0),
+                pendingWdCount: Number(overview.pendingWdCount ?? 0),
+                totalWdApproved: Number(overview.totalWdApproved ?? 0),
+                netCompanyRemaining: Number(overview.netCompanyRemaining ?? 0),
+              };
+              return (
+                <DarkCard padding="lg" className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#EF4444]">
+                        DANA PERUSAHAAN
+                      </div>
+                      <div className="text-xs text-zinc-300 mt-0.5">
+                        {seg.totalMembers.toLocaleString("id-ID")} member •{" "}
+                        {seg.approvedDepositCount.toLocaleString("id-ID")} deposit disetujui
+                      </div>
+                    </div>
+                    <div
+                      role="tablist"
+                      aria-label="Filter segmen dana perusahaan"
+                      className="inline-flex rounded-xl bg-zinc-900 border border-zinc-800 p-1 gap-1"
+                    >
+                      {(
+                        [
+                          { id: "global", label: "Global" },
+                          { id: "organic", label: "Organik" },
+                          { id: "promo", label: "Promosi" },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={segmentView === tab.id}
+                          onClick={() => setSegmentView(tab.id)}
+                          className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold transition ${
+                            segmentView === tab.id
+                              ? "bg-[#DC2626] text-white"
+                              : "text-zinc-300 hover:text-white hover:bg-zinc-800"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="font-mono text-xl font-extrabold text-white mt-1 tabular-nums">
-                    {rp(Number(overview.totalCompanyInflow ?? 0))}
-                  </div>
-                  <div className="text-[11px] text-zinc-300 mt-1">
-                    Komponen pendaftaran
-                  </div>
-                </div>
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4">
+                      <div className="text-xs text-zinc-300">
+                        Dana masuk perusahaan
+                      </div>
+                      <div className="font-mono text-xl font-extrabold text-white mt-1 tabular-nums">
+                        {rp(seg.totalCompanyInflow)}
+                      </div>
+                      <div className="text-[11px] text-zinc-300 mt-1">
+                        Komponen pendaftaran
+                      </div>
+                    </div>
 
-                <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4">
-                  <div className="text-xs text-zinc-300">
-                    Income biaya WD (80%)
-                  </div>
-                  <div className="font-mono text-xl font-extrabold text-white mt-1 tabular-nums">
-                    {rp(Number(overview.companyWdFeeIncome ?? 0))}
-                  </div>
-                  <div className="text-[11px] text-zinc-300 mt-1">
-                    Bagian perusahaan dari fee 10%
-                  </div>
-                </div>
+                    <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4">
+                      <div className="text-xs text-zinc-300">
+                        Income biaya WD (80%)
+                      </div>
+                      <div className="font-mono text-xl font-extrabold text-white mt-1 tabular-nums">
+                        {rp(seg.companyWdFeeIncome)}
+                      </div>
+                      <div className="text-[11px] text-zinc-300 mt-1">
+                        Bagian perusahaan dari fee 10%
+                      </div>
+                    </div>
 
-                <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4">
-                  <div className="text-xs text-zinc-300">Sudah di-WD</div>
-                  <div className="font-mono text-xl font-extrabold text-white mt-1 tabular-nums">
-                    {rp(Number(overview.totalWdApproved ?? 0))}
-                  </div>
-                  <div className="text-[11px] text-zinc-300 mt-1">
-                    Transfer selesai
-                  </div>
-                </div>
+                    <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4">
+                      <div className="text-xs text-zinc-300">Sudah di-WD</div>
+                      <div className="font-mono text-xl font-extrabold text-white mt-1 tabular-nums">
+                        {rp(seg.totalWdApproved)}
+                      </div>
+                      <div className="text-[11px] text-zinc-300 mt-1">
+                        Transfer selesai
+                      </div>
+                    </div>
 
-                <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4">
-                  <div className="text-xs text-zinc-300">Sisa dana bersih</div>
-                  <div className="font-mono text-xl font-extrabold text-[#EF4444] mt-1 tabular-nums">
-                    {rp(Number(overview.netCompanyRemaining ?? 0))}
+                    <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4">
+                      <div className="text-xs text-zinc-300">Sisa dana bersih</div>
+                      <div className="font-mono text-xl font-extrabold text-[#EF4444] mt-1 tabular-nums">
+                        {rp(seg.netCompanyRemaining)}
+                      </div>
+                      <div className="text-[11px] text-zinc-300 mt-1">
+                        Dana masuk dikurangi WD selesai
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-[11px] text-zinc-300 mt-1">
-                    Dana masuk dikurangi WD selesai
-                  </div>
-                </div>
-              </div>
-            </DarkCard>
+                </DarkCard>
+              );
+            })()}
 
             {/* RINGKASAN CORONG KONVERSI (AGREGAT RINGAN) */}
             {Boolean(overview.funnelSummary) && (() => {
@@ -1391,8 +1465,13 @@ export default function CorporatePortalPage() {
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div>
-                                <div className="font-semibold text-sm text-zinc-900">
-                                  {m.fullName}
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-semibold text-sm text-zinc-900">
+                                    {m.fullName}
+                                  </span>
+                                  {m.accountType === "PROMO" && (
+                                    <Badge tone="menunggu">Promosi Perusahaan</Badge>
+                                  )}
                                 </div>
                                 <div className="text-zinc-500">
                                   @{m.username} · {m.city}
@@ -1653,8 +1732,13 @@ export default function CorporatePortalPage() {
                             .map((m) => (
                               <tr key={m.id} className="hover:bg-zinc-50/70">
                                 <td className="py-3 px-3">
-                                  <div className="font-semibold text-zinc-900">
-                                    {m.fullName}
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="font-semibold text-zinc-900">
+                                      {m.fullName}
+                                    </span>
+                                    {m.accountType === "PROMO" && (
+                                      <Badge tone="menunggu">Promosi Perusahaan</Badge>
+                                    )}
                                   </div>
                                   <div className="text-[11px] text-zinc-500">
                                     {formatCycleStatusId(m.cycleStatus)}

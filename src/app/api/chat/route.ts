@@ -159,6 +159,17 @@ export async function POST(request: Request) {
     );
   }
 
+  const senderUser = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: { accountType: true },
+  });
+  if (senderUser?.accountType === "PROMO") {
+    return NextResponse.json(
+      { error: "Akun promosi perusahaan tidak dapat menggunakan layanan chat." },
+      { status: 403 }
+    );
+  }
+
   const ip = getClientIp(request.headers);
   const rl = checkRateLimit(`chat-send:${session.userId}:${ip}`, 20, 60_000);
   if (!rl.allowed) {

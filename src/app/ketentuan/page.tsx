@@ -32,10 +32,14 @@ export default function KetentuanPage() {
             </h2>
             <p>
               Penempatan mitra pada pohon jaringan 5-simpul mengikuti urutan
-              waktu konfirmasi pembayaran (FIFO global). Nominal pada Tahap 1,
-              Tahap 2, dan Tahap 3 adalah simulasi bersyarat yang bergantung
-              pada keterisian 5 mitra dan pemenuhan syarat referral langsung di
-              masing-masing tahap, bukan pendapatan yang dijamin.
+              waktu konfirmasi pembayaran (FIFO global). Perusahaan dapat
+              menempatkan posisi promosi yang didanai oleh kas perusahaan untuk
+              program pertumbuhan komunitas, yang dapat mengisi antrean jaringan
+              serta memicu bonus dan syarat tahap sesuai aturan yang sama.
+              Nominal pada Tahap 1, Tahap 2, dan Tahap 3 adalah simulasi
+              bersyarat yang bergantung pada keterisian 5 mitra dan pemenuhan
+              syarat referral langsung di masing-masing tahap, bukan pendapatan
+              yang dijamin.
             </p>
           </section>
 

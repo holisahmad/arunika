@@ -38,6 +38,7 @@ export async function GET() {
       cycle: {
         user: {
           role: UserRole.MEMBER,
+          accountType: "ORGANIC",
           isSuspended: false,
         },
       },

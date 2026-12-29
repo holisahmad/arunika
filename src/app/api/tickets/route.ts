@@ -266,6 +266,17 @@ export async function POST(request: Request) {
     );
   }
 
+  const creatorUser = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: { accountType: true },
+  });
+  if (creatorUser?.accountType === "PROMO") {
+    return NextResponse.json(
+      { error: "Akun promosi perusahaan tidak dapat membuat tiket bantuan." },
+      { status: 403 }
+    );
+  }
+
   const ip = getClientIp(request.headers);
   const rl = checkRateLimit(`ticket-create:${session.userId}:${ip}`, 8, 60_000);
   if (!rl.allowed) {

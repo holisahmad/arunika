@@ -60,6 +60,7 @@ export async function POST(request: Request) {
         id: true,
         username: true,
         role: true,
+        accountType: true,
         passwordHash: true,
         isSuspended: true,
         sessionVersion: true,
@@ -67,6 +68,13 @@ export async function POST(request: Request) {
         tempPasswordExpiresAt: true,
       },
     });
+
+    if (user?.accountType === "PROMO") {
+      return NextResponse.json(
+        { error: "Akun promosi perusahaan tidak dapat login secara langsung." },
+        { status: 403 }
+      );
+    }
 
     if (!user || !user.passwordHash) {
       await bcrypt.compare(parsed.data.password, DUMMY_BCRYPT_HASH);

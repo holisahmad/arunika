@@ -264,6 +264,7 @@ export async function GET(request: Request) {
     "UNIQUE_CODE_POOL",
     "DEVELOPER_FEE",
     "DEVELOPER_BANK_FEE",
+    "PROMO_RETURN",
   ]);
   const ledgerNetSumTotal = ledgerGroup
     .filter((l) => walletBuckets.has(l.bucket))

@@ -53,6 +53,11 @@ export async function GET() {
     depositApproved30d,
     previewAgg,
     previewApprovedDeposits,
+    organicMembersCount,
+    promoMembersCount,
+    promoDepositsAgg,
+    promoWdPendingAgg,
+    promoWdApprovedAgg,
   ] = await Promise.all([
     prisma.user.count({ where: { role: UserRole.MEMBER } }),
     prisma.matrixCycle.groupBy({
@@ -109,6 +114,23 @@ export async function GET() {
         user: { sourceChannel: "EBOOK_PREVIEW" },
       },
     }),
+    prisma.user.count({ where: { role: UserRole.MEMBER, accountType: "ORGANIC" } }),
+    prisma.user.count({ where: { role: UserRole.MEMBER, accountType: "PROMO" } }),
+    prisma.deposit.aggregate({
+      where: { status: "APPROVED", fundingSource: "COMPANY_PROMO" },
+      _sum: { baseAmount: true },
+      _count: { _all: true },
+    }),
+    prisma.withdrawal.aggregate({
+      where: { status: "PENDING", promoBatchId: { not: null } },
+      _sum: { grossAmount: true },
+      _count: { _all: true },
+    }),
+    prisma.withdrawal.aggregate({
+      where: { status: "APPROVED", promoBatchId: { not: null } },
+      _sum: { grossAmount: true, feeAmount: true },
+      _count: { _all: true },
+    }),
   ]);
 
   const totalCompanyGrossInflow = approvedDepositsAgg._sum.baseAmount ?? 0;
@@ -125,6 +147,65 @@ export async function GET() {
     0,
     totalCompanyGrossInflow + companyWdFeeIncome - totalWdApproved
   );
+
+  const promoGrossInflow = promoDepositsAgg._sum.baseAmount ?? 0;
+  const promoWdApproved = promoWdApprovedAgg._sum.grossAmount ?? 0;
+  const promoWdAdminFee = promoWdApprovedAgg._sum.feeAmount ?? 0;
+  const promoCompanyWdFeeIncome = Math.round(
+    (promoWdAdminFee * wdCompanySharePct) / 100
+  );
+  const promoNetRemaining = Math.max(
+    0,
+    promoGrossInflow + promoCompanyWdFeeIncome - promoWdApproved
+  );
+
+  const segmentBreakdown = {
+    global: {
+      totalMembers,
+      approvedDepositCount: approvedDepositsAgg._count._all,
+      totalCompanyInflow: totalCompanyGrossInflow,
+      companyWdFeeIncome,
+      totalWdRequested: wdPendingAgg._sum.grossAmount ?? 0,
+      pendingWdCount: wdPendingAgg._count._all,
+      totalWdApproved,
+      netCompanyRemaining,
+    },
+    organic: {
+      totalMembers: organicMembersCount,
+      approvedDepositCount: Math.max(
+        0,
+        approvedDepositsAgg._count._all - promoDepositsAgg._count._all
+      ),
+      totalCompanyInflow: Math.max(0, totalCompanyGrossInflow - promoGrossInflow),
+      companyWdFeeIncome: Math.max(0, companyWdFeeIncome - promoCompanyWdFeeIncome),
+      totalWdRequested: Math.max(
+        0,
+        (wdPendingAgg._sum.grossAmount ?? 0) - (promoWdPendingAgg._sum.grossAmount ?? 0)
+      ),
+      pendingWdCount: Math.max(
+        0,
+        wdPendingAgg._count._all - promoWdPendingAgg._count._all
+      ),
+      totalWdApproved: Math.max(0, totalWdApproved - promoWdApproved),
+      netCompanyRemaining: Math.max(
+        0,
+        totalCompanyGrossInflow -
+          promoGrossInflow +
+          (companyWdFeeIncome - promoCompanyWdFeeIncome) -
+          (totalWdApproved - promoWdApproved)
+      ),
+    },
+    promo: {
+      totalMembers: promoMembersCount,
+      approvedDepositCount: promoDepositsAgg._count._all,
+      totalCompanyInflow: promoGrossInflow,
+      companyWdFeeIncome: promoCompanyWdFeeIncome,
+      totalWdRequested: promoWdPendingAgg._sum.grossAmount ?? 0,
+      pendingWdCount: promoWdPendingAgg._count._all,
+      totalWdApproved: promoWdApproved,
+      netCompanyRemaining: promoNetRemaining,
+    },
+  };
 
   // Banner pembekuan aktif: query audit ringan hanya bila ada kontrol pembekuan aktif
   const activeFreezeKeys = GLOBAL_FREEZE_KEYS.filter(
@@ -205,6 +286,7 @@ export async function GET() {
     pendingWdCount: wdPendingAgg._count._all,
     totalWdApproved,
     netCompanyRemaining,
+    segmentBreakdown,
     cityBreakdown: cityBreakdown.map((c) => ({
       city: c.city,
       count: c._count._all,

@@ -123,6 +123,7 @@ export async function GET() {
                         fullName: true,
                         city: true,
                         isSuspended: true,
+                        accountType: true,
                       },
                     },
                   },

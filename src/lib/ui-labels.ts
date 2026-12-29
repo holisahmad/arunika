@@ -106,6 +106,7 @@ export const LEDGER_BUCKET_LABELS: Record<string, string> = {
   UNIQUE_CODE_POOL: "Kode Unik",
   DEVELOPER_FEE: "Biaya Pengembang",
   DEVELOPER_BANK_FEE: "Biaya Bank (Pengembang)",
+  PROMO_RETURN: "Pengembalian Program Promosi",
 };
 
 export function formatLedgerBucketLabel(bucket?: string | null): string {
