@@ -36,7 +36,7 @@ test("Register route defines Indonesian required_error for agreed field & /api/a
     path.resolve("src/app/api/auth/register/route.ts"),
     "utf8"
   );
-  assert.ok(regSrc.includes("required_error:"));
+  assert.ok(regSrc.includes("Anda wajib menyetujui Ketentuan Penggunaan & Privasi."));
   assert.ok(regSrc.includes("Ketentuan Penggunaan"));
 
   const meSrc = fs.readFileSync(

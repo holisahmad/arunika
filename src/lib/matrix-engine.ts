@@ -361,19 +361,37 @@ export async function approveDepositAndPlaceSlot(
         },
       });
 
-      const refCycle = await tx.matrixCycle.findFirst({
+      const refCycles = await tx.matrixCycle.findMany({
         where: { userId: user.referredById },
         orderBy: { cycleNumber: "desc" },
+        take: 2,
       });
-      if (refCycle) {
+      const latestRefCycle = refCycles[0];
+      const prevRefCycle = refCycles[1];
+
+      // Jika siklus sebelumnya sudah selesai Tahap 3 tetapi syarat 5 referral belum genap,
+      // referral baru yang terverifikasi tetap melunasi syarat WD Tahap 3 siklus sebelumnya.
+      if (
+        prevRefCycle &&
+        prevRefCycle.status === CycleStatus.STAGE_3_COMPLETED &&
+        prevRefCycle.stage3RefCount <
+          MATRIX_CONSTANTS.STAGE_REWARDS[3].minReferrals
+      ) {
         await tx.matrixCycle.update({
-          where: { id: refCycle.id },
+          where: { id: prevRefCycle.id },
+          data: { stage3RefCount: { increment: 1 } },
+        });
+      }
+
+      if (latestRefCycle) {
+        await tx.matrixCycle.update({
+          where: { id: latestRefCycle.id },
           data: {
             stage1RefCount: { increment: 1 },
             stage2RefCount:
-              refCycle.currentStage >= 2 ? { increment: 1 } : undefined,
+              latestRefCycle.currentStage >= 2 ? { increment: 1 } : undefined,
             stage3RefCount:
-              refCycle.currentStage >= 3 ? { increment: 1 } : undefined,
+              latestRefCycle.currentStage >= 3 ? { increment: 1 } : undefined,
           },
         });
         await tryAdvanceUserStages(user.referredById, tx);

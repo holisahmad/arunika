@@ -37,6 +37,7 @@ interface EbookItem {
     viewsCount: number;
     maxPageSeen: number;
     ctaClickCount: number;
+    registrationsCount?: number;
   } | null;
 }
 
@@ -618,7 +619,7 @@ export default function EbooksPage() {
                     Sisa {shareBook.activePreviewLink.remainingDays} hari
                   </Badge>
                 </div>
-                <div className="grid grid-cols-3 gap-2 pt-1 text-center">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-center">
                   <div className="rounded-lg bg-white border border-zinc-200 p-2">
                     <div className="text-[10px] text-zinc-500">Dilihat</div>
                     <div className="font-mono font-bold text-sm text-zinc-900">
@@ -635,6 +636,12 @@ export default function EbooksPage() {
                     <div className="text-[10px] text-zinc-500">Klik CTA</div>
                     <div className="font-mono font-bold text-sm text-zinc-900">
                       {shareBook.activePreviewLink.ctaClickCount}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-white border border-zinc-200 p-2">
+                    <div className="text-[10px] text-zinc-500">Daftar</div>
+                    <div className="font-mono font-bold text-sm text-[#991B1B]">
+                      {shareBook.activePreviewLink.registrationsCount ?? 0}
                     </div>
                   </div>
                 </div>

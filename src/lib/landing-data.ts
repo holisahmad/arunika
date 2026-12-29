@@ -98,14 +98,60 @@ export async function getLandingPublicData(): Promise<LandingPublicData> {
   }
 }
 
-export function getPublicBaseUrl(): string | null {
+const SAFE_HOST_RE = /^[a-z0-9.-]+(:\d{1,5})?$/i;
+
+export function getPublicBaseUrl(reqHeaders?: Headers | null): string | null {
   const raw =
     process.env.NEXT_PUBLIC_APP_URL ||
     process.env.APP_URL ||
     process.env.VERCEL_PROJECT_PRODUCTION_URL ||
     "";
-  if (!raw.trim()) return null;
-  return raw.startsWith("http")
-    ? raw.replace(/\/+$/, "")
-    : `https://${raw.replace(/\/+$/, "")}`;
+  const trimmed = raw.trim();
+  if (trimmed) {
+    try {
+      const normalized = trimmed.startsWith("http")
+        ? trimmed.replace(/\/+$/, "")
+        : `https://${trimmed.replace(/\/+$/, "")}`;
+      const u = new URL(normalized);
+      if (u.protocol === "http:" || u.protocol === "https:") {
+        return u.origin;
+      }
+    } catch {
+      // Abaikan env URL yang tidak valid
+    }
+  }
+
+  if (reqHeaders) {
+    const rawHost = (
+      reqHeaders.get("x-forwarded-host") ||
+      reqHeaders.get("host") ||
+      ""
+    )
+      .split(",")[0]
+      .trim();
+    if (rawHost && SAFE_HOST_RE.test(rawHost)) {
+      const rawProto = (reqHeaders.get("x-forwarded-proto") || "")
+        .split(",")[0]
+        .trim()
+        .toLowerCase();
+      const proto =
+        rawProto === "http" || rawProto === "https"
+          ? rawProto
+          : rawHost.startsWith("localhost") || rawHost.startsWith("127.0.0.1")
+          ? "http"
+          : "https";
+      return `${proto}://${rawHost}`;
+    }
+  }
+
+  return null;
+}
+
+export function buildAbsoluteUrl(
+  baseUrl: string | null,
+  pathOrUrl: string
+): string {
+  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
+  const cleanPath = pathOrUrl.startsWith("/") ? pathOrUrl : `/${pathOrUrl}`;
+  return baseUrl ? `${baseUrl}${cleanPath}` : cleanPath;
 }

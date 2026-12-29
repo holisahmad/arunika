@@ -824,6 +824,84 @@ export default function CorporatePortalPage() {
               </div>
             </DarkCard>
 
+            {/* RINGKASAN CORONG KONVERSI (AGREGAT RINGAN) */}
+            {Boolean(overview.funnelSummary) && (() => {
+              const fn = overview.funnelSummary as {
+                newRegistrations30d: number;
+                unpaidStarterReaders: number;
+                depositSubmissions30d: number;
+                depositApproved30d: number;
+                previewViews: number;
+                previewCtaClicks: number;
+                previewRegistrations: number;
+                previewApprovedDeposits: number;
+              };
+              return (
+                <Card padding="lg" className="space-y-4">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#991B1B]">
+                      CORONG KONVERSI &amp; PRATINJAU EBOOK
+                    </div>
+                    <h2 className="font-heading text-lg font-bold text-zinc-900 mt-1">
+                      Pendaftaran hingga Aktivasi (30 Hari Terakhir)
+                    </h2>
+                  </div>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5">
+                      <div className="text-xs text-zinc-500">Pendaftar baru</div>
+                      <div className="font-heading font-bold text-xl text-zinc-900 mt-1 tabular-nums">
+                        {fn.newRegistrations30d}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5">
+                      <div className="text-xs text-zinc-500">Pembaca starter non-aktif</div>
+                      <div className="font-heading font-bold text-xl text-zinc-900 mt-1 tabular-nums">
+                        {fn.unpaidStarterReaders}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5">
+                      <div className="text-xs text-zinc-500">Pengajuan deposit</div>
+                      <div className="font-heading font-bold text-xl text-zinc-900 mt-1 tabular-nums">
+                        {fn.depositSubmissions30d}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3.5">
+                      <div className="text-xs text-zinc-500">Deposit disetujui</div>
+                      <div className="font-heading font-bold text-xl text-emerald-700 mt-1 tabular-nums">
+                        {fn.depositApproved30d}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+                    <div className="rounded-xl border border-zinc-200 bg-white p-3 text-xs">
+                      <div className="text-zinc-500">Pratinjau dilihat</div>
+                      <div className="font-mono font-bold text-base text-zinc-900 mt-0.5 tabular-nums">
+                        {fn.previewViews}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-zinc-200 bg-white p-3 text-xs">
+                      <div className="text-zinc-500">Klik CTA pratinjau</div>
+                      <div className="font-mono font-bold text-base text-zinc-900 mt-0.5 tabular-nums">
+                        {fn.previewCtaClicks}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-zinc-200 bg-white p-3 text-xs">
+                      <div className="text-zinc-500">Daftar dari pratinjau</div>
+                      <div className="font-mono font-bold text-base text-[#991B1B] mt-0.5 tabular-nums">
+                        {fn.previewRegistrations}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-zinc-200 bg-white p-3 text-xs">
+                      <div className="text-zinc-500">Deposit aktif pratinjau</div>
+                      <div className="font-mono font-bold text-base text-emerald-700 mt-0.5 tabular-nums">
+                        {fn.previewApprovedDeposits}
+                      </div>
+                    </div>
+                  </div>
+                </Card>
+              );
+            })()}
+
             {/* DEVELOPER-ONLY METRICS (NEVER SENT TO COMPANY_MAIN) */}
             {devMetrics && (
               <Card padding="lg" className="space-y-4 border-zinc-300">

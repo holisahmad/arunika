@@ -95,8 +95,14 @@ export async function requestWithdrawal(
         throw new Error("Belum ada siklus aktif.");
       }
 
+      const prevCycle = cycles[1];
+      const prevStage3Completed = prevCycle?.status === "STAGE_3_COMPLETED";
+      const prevStage3Met =
+        prevStage3Completed &&
+        prevCycle.stage3RefCount >=
+          MATRIX_CONSTANTS.STAGE_REWARDS[3].minReferrals;
+
       if (latestCycle.status === "RESET_AWAITING_DEPOSIT") {
-        const prevCycle = cycles[1];
         const refCount = prevCycle
           ? prevCycle.stage3RefCount
           : latestCycle.stage3RefCount;
@@ -106,8 +112,12 @@ export async function requestWithdrawal(
       } else if (
         latestCycle.currentStage === 1 &&
         latestCycle.stage1RefCount <
-          MATRIX_CONSTANTS.STAGE_REWARDS[1].minReferrals
+          MATRIX_CONSTANTS.STAGE_REWARDS[1].minReferrals &&
+        !prevStage3Met
       ) {
+        if (prevStage3Completed) {
+          throw new Error("Syarat WD Tahap 3: minimal 5 referral Tahap 1.");
+        }
         throw new Error(
           "Syarat WD Tahap 1: minimal 1 referral langsung Tahap 1."
         );

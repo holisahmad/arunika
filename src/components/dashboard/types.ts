@@ -59,6 +59,7 @@ export interface DashboardData {
     stage1RefCount: number;
     stage2RefCount: number;
     stage3RefCount: number;
+    prevStage3RefCount?: number | null;
     slots: Array<{
       stage: number;
       queueSeq?: number;

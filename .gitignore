@@ -18,6 +18,7 @@ next-env.d.ts
 *.sqlite
 *.sqlite3
 *.sql
+!prisma/migrations/**/*.sql
 *.dump
 storage/
 uploads/

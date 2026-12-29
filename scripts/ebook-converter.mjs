@@ -44,7 +44,7 @@ export async function convertEbookAssets({
   sourceFileName = path.basename(pdfPath),
 }) {
   const slug = toEbookSlug(sourceFileName);
-  const outDir = path.join(outRoot, slug);
+  const outDir = path.join(/*turbopackIgnore: true*/ outRoot, slug);
   const manifestPath = path.join(outDir, "manifest.json");
 
   fs.mkdirSync(outDir, { recursive: true });
@@ -93,7 +93,7 @@ export async function convertEbookAssets({
 
   let hasCover = false;
   let coverBytes = 0;
-  if (coverPath && fs.existsSync(coverPath)) {
+  if (coverPath && fs.existsSync(/*turbopackIgnore: true*/ coverPath)) {
     const coverOutPath = path.join(outDir, "cover.webp");
     const cInfo = await sharp(coverPath)
       .resize({ width: COVER_WIDTH, withoutEnlargement: true })

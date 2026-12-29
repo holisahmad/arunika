@@ -91,7 +91,7 @@ export async function GET() {
     prisma.matrixCycle.findMany({
       where: { userId: session.userId },
       orderBy: { cycleNumber: "desc" },
-      take: 1,
+      take: 2,
       select: {
         cycleNumber: true,
         status: true,
@@ -261,7 +261,15 @@ export async function GET() {
     starterCount: Math.min(2, starterCount),
     wallet: safeWallet,
     ...(developerBreakdown ? { developerBreakdown } : {}),
-    activeCycle: cycles[0] || null,
+    activeCycle: cycles[0]
+      ? {
+          ...cycles[0],
+          prevStage3RefCount:
+            cycles[1]?.status === "STAGE_3_COMPLETED"
+              ? cycles[1].stage3RefCount
+              : null,
+        }
+      : null,
     bankAccount: bankAccount
       ? {
           bankName: bankAccount.bankName,

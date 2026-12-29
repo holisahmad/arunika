@@ -96,6 +96,9 @@ model User {
   referredById  String?
   referredBy    User?     @relation("UserReferrals", fields: [referredById], references: [id])
   referrals     User[]    @relation("UserReferrals")
+  sourceChannel String?
+  previewLinkId String?
+  sourcePreviewLink EbookPreviewLink? @relation("PreviewRegistrations", fields: [previewLinkId], references: [id], onDelete: SetNull)
 
   isSuspended           Boolean   @default(false)
   isWdFrozen            Boolean   @default(false)
@@ -128,6 +131,8 @@ model User {
   @@index([role])
   @@index([city])
   @@index([referredById])
+  @@index([sourceChannel])
+  @@index([previewLinkId])
   @@index([createdAt])
 }
 
@@ -289,11 +294,14 @@ model EbookPreviewLink {
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt     DateTime
   revokedAt     DateTime?
-  viewsCount    Int       @default(0)
-  maxPageSeen   Int       @default(0)
-  ctaClickCount Int       @default(0)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  viewsCount         Int       @default(0)
+  maxPageSeen        Int       @default(0)
+  ctaClickCount      Int       @default(0)
+  registrationsCount Int       @default(0)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  registeredUsers User[] @relation("PreviewRegistrations")
 
   @@index([userId, ebookId])
   @@index([ebookId, revokedAt, expiresAt])

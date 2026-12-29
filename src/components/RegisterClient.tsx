@@ -76,11 +76,13 @@ export function RegisterClient() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [previewToken, setPreviewToken] = useState("");
 
   const fieldRefs = useRef<Record<string, HTMLElement | null>>({});
 
   // Initial ref code from URL ?ref= or cookie
   useEffect(() => {
+    let previewToken = "";
     const params = new URLSearchParams(window.location.search);
     const urlRef = params.get("ref");
     let code = urlRef || "";
@@ -88,8 +90,21 @@ export function RegisterClient() {
       const match = document.cookie.match(/(?:^|;\s*)arunika_ref=([^;]+)/);
       if (match) code = decodeURIComponent(match[1]);
     }
-    if (code) {
-      setForm((f) => ({ ...f, referralCode: code.trim() }));
+    const urlPl = params.get("pl")?.trim();
+    if (urlPl) {
+      previewToken = urlPl;
+    } else {
+      const plMatch = document.cookie.match(/(?:^|;\s*)arunika_pl=([^;]+)/);
+      if (plMatch) previewToken = decodeURIComponent(plMatch[1]);
+    }
+    if (code || previewToken) {
+      setForm((f) => ({
+        ...f,
+        referralCode: code ? code.trim() : f.referralCode,
+      }));
+    }
+    if (previewToken) {
+      setPreviewToken(previewToken);
     }
   }, []);
 
@@ -246,6 +261,7 @@ export function RegisterClient() {
           waNumber: waCheck.normalized,
           city: cleanCity,
           referralCode: form.referralCode.trim() || undefined,
+          previewToken: previewToken || undefined,
           agreed: true,
           website: form.website,
         }),

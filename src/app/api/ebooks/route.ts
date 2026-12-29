@@ -68,6 +68,7 @@ export async function GET() {
         viewsCount: true,
         maxPageSeen: true,
         ctaClickCount: true,
+        registrationsCount: true,
       },
     }),
   ]);
@@ -80,6 +81,7 @@ export async function GET() {
       viewsCount: number;
       maxPageSeen: number;
       ctaClickCount: number;
+      registrationsCount: number;
     }
   >();
   for (const pl of userPreviewRows) {
@@ -90,6 +92,7 @@ export async function GET() {
         viewsCount: pl.viewsCount,
         maxPageSeen: pl.maxPageSeen,
         ctaClickCount: pl.ctaClickCount,
+        registrationsCount: pl.registrationsCount,
       });
     }
   }
@@ -130,7 +133,7 @@ export async function GET() {
       prisma.ebookPreviewLink.groupBy({
         by: ["ebookId"],
         _count: { _all: true },
-        _sum: { viewsCount: true, ctaClickCount: true },
+        _sum: { viewsCount: true, ctaClickCount: true, registrationsCount: true },
       }),
     ]);
     const previewAdminMap = new Map(
@@ -140,6 +143,7 @@ export async function GET() {
           linksCount: p._count._all,
           viewsCount: p._sum.viewsCount ?? 0,
           ctaClickCount: p._sum.ctaClickCount ?? 0,
+          registrationsCount: p._sum.registrationsCount ?? 0,
         },
       ])
     );
@@ -166,6 +170,7 @@ export async function GET() {
             linksCount: 0,
             viewsCount: 0,
             ctaClickCount: 0,
+            registrationsCount: 0,
           },
           canRead: true,
         };
@@ -454,7 +459,7 @@ export async function POST(request: Request) {
         // ignore
       }
     }
-    if (outDir && fs.existsSync(outDir)) {
+    if (outDir && fs.existsSync(/*turbopackIgnore: true*/ outDir)) {
       try {
         fs.rmSync(outDir, { recursive: true, force: true });
       } catch {

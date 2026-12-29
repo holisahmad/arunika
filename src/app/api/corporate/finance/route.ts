@@ -113,6 +113,9 @@ export async function GET(request: Request) {
     }),
     prisma.ledgerTransaction.groupBy({
       by: ["bucket"],
+      where: {
+        type: { not: "DEVELOPER_BACKFILL_INITIAL" },
+      },
       _sum: { amount: true },
     }),
     prisma.deposit.findMany({
@@ -233,15 +236,17 @@ export async function GET(request: Request) {
     (walletAgg._sum.consultantBalance ?? 0) +
     (walletAgg._sum.developerBalance ?? 0);
 
-  const memberBuckets = new Set([
+  const walletBuckets = new Set([
     "REFERRAL_BALANCE",
     "CYCLE_WITHDRAWABLE",
     "LOCKED_STAGE",
     "CONSULTANT_BALANCE",
     "DEVELOPER_BALANCE",
+    "UNIQUE_CODE_POOL",
+    "DEVELOPER_FEE",
   ]);
   const ledgerNetSumTotal = ledgerGroup
-    .filter((l) => memberBuckets.has(l.bucket))
+    .filter((l) => walletBuckets.has(l.bucket))
     .reduce((acc, l) => acc + (l._sum.amount ?? 0), 0);
 
   const rec = computeFinanceReconciliation({

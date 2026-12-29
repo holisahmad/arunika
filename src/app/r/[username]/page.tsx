@@ -1,11 +1,16 @@
 import { cache } from "react";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { BRAND_CONFIG } from "@/config/brand";
 import { LandingParallax } from "@/components/LandingParallax";
 import { RefCookieSetter } from "@/components/RefCookieSetter";
-import { getLandingPublicData, getPublicBaseUrl } from "@/lib/landing-data";
+import {
+  buildAbsoluteUrl,
+  getLandingPublicData,
+  getPublicBaseUrl,
+} from "@/lib/landing-data";
 
 const getReferrerByUsername = cache(async (username: string) => {
   return prisma.user.findUnique({
@@ -34,13 +39,14 @@ export async function generateMetadata({
     };
   }
 
-  const baseUrl = getPublicBaseUrl();
+  const baseUrl = getPublicBaseUrl(await headers());
   const title = `Undangan ${user.fullName} (@${user.username}) — ${BRAND_CONFIG.name}`;
   const description = `Diajak oleh ${user.fullName} (@${user.username}) bergabung di ${BRAND_CONFIG.name}: antrean FIFO 5 slot, 3 tahap transparan, dan perpustakaan eBook komunitas.`;
+  const ogImage = buildAbsoluteUrl(baseUrl, "/images/hero-parallax.webp");
 
   return {
     ...(baseUrl ? { metadataBase: new URL(baseUrl) } : {}),
-    alternates: { canonical: `/r/${user.username}` },
+    alternates: { canonical: buildAbsoluteUrl(baseUrl, `/r/${user.username}`) },
     title,
     description,
     openGraph: {
@@ -51,7 +57,7 @@ export async function generateMetadata({
       siteName: BRAND_CONFIG.name,
       images: [
         {
-          url: "/images/hero-parallax.webp",
+          url: ogImage,
           width: 1200,
           height: 630,
           alt: title,
@@ -62,7 +68,7 @@ export async function generateMetadata({
       card: "summary_large_image",
       title,
       description,
-      images: ["/images/hero-parallax.webp"],
+      images: [ogImage],
     },
   };
 }

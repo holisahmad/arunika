@@ -37,6 +37,8 @@ export async function GET() {
     });
   }
 
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 86_400_000);
+
   const [
     totalMembers,
     activeStageCounts,
@@ -45,6 +47,12 @@ export async function GET() {
     wdApprovedAgg,
     cityBreakdown,
     settings,
+    newRegistrations30d,
+    unpaidStarterReaders,
+    depositSubmissions30d,
+    depositApproved30d,
+    previewAgg,
+    previewApprovedDeposits,
   ] = await Promise.all([
     prisma.user.count({ where: { role: UserRole.MEMBER } }),
     prisma.matrixCycle.groupBy({
@@ -74,6 +82,33 @@ export async function GET() {
       take: 20,
     }),
     prisma.systemSetting.findMany(),
+    prisma.user.count({
+      where: { role: UserRole.MEMBER, createdAt: { gte: thirtyDaysAgo } },
+    }),
+    prisma.user.count({
+      where: {
+        role: UserRole.MEMBER,
+        cycles: { some: { status: "REGISTERED_UNPAID" } },
+        ebookReadProgress: { some: { isStarterSegment: true } },
+      },
+    }),
+    prisma.deposit.count({ where: { createdAt: { gte: thirtyDaysAgo } } }),
+    prisma.deposit.count({
+      where: { status: "APPROVED", createdAt: { gte: thirtyDaysAgo } },
+    }),
+    prisma.ebookPreviewLink.aggregate({
+      _sum: {
+        viewsCount: true,
+        ctaClickCount: true,
+        registrationsCount: true,
+      },
+    }),
+    prisma.deposit.count({
+      where: {
+        status: "APPROVED",
+        user: { sourceChannel: "EBOOK_PREVIEW" },
+      },
+    }),
   ]);
 
   const totalCompanyGrossInflow = approvedDepositsAgg._sum.baseAmount ?? 0;
@@ -174,6 +209,16 @@ export async function GET() {
       count: c._count._all,
     })),
     activeFreezes,
+    funnelSummary: {
+      newRegistrations30d,
+      unpaidStarterReaders,
+      depositSubmissions30d,
+      depositApproved30d,
+      previewViews: previewAgg._sum.viewsCount ?? 0,
+      previewCtaClicks: previewAgg._sum.ctaClickCount ?? 0,
+      previewRegistrations: previewAgg._sum.registrationsCount ?? 0,
+      previewApprovedDeposits,
+    },
   };
 
   if (role === UserRole.COMPANY_MAIN) {

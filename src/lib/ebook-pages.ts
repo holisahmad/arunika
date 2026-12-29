@@ -91,5 +91,5 @@ export function findSourceCoverPath(filePath: string): string | null {
   const match = fs
     .readdirSync(dir)
     .find((f) => f.startsWith("source-cover."));
-  return match ? path.join(dir, match) : null;
+  return match ? path.join(/*turbopackIgnore: true*/ dir, match) : null;
 }

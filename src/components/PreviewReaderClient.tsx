@@ -97,6 +97,15 @@ export function PreviewReaderClient({
   }, [page, token]);
 
   function trackCta() {
+    if (typeof document !== "undefined") {
+      const maxAge = 60 * 60 * 24 * 7;
+      document.cookie = `arunika_ref=${encodeURIComponent(
+        sharer.referralCode
+      )}; path=/; max-age=${maxAge}; SameSite=Lax`;
+      document.cookie = `arunika_pl=${encodeURIComponent(
+        token
+      )}; path=/; max-age=${maxAge}; SameSite=Lax`;
+    }
     const payload = JSON.stringify({ action: "cta" });
     if (navigator.sendBeacon) {
       navigator.sendBeacon(
@@ -124,8 +133,10 @@ export function PreviewReaderClient({
     }
   }
 
-  const landingHref = `/r/${sharer.username}`;
-  const registerHref = `/register?ref=${encodeURIComponent(sharer.referralCode)}`;
+  const landingHref = `/r/${sharer.username}?pl=${encodeURIComponent(token)}`;
+  const registerHref = `/register?ref=${encodeURIComponent(
+    sharer.referralCode
+  )}&pl=${encodeURIComponent(token)}`;
 
   return (
     <div

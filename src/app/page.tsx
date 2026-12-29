@@ -1,19 +1,25 @@
 import React from "react";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { BRAND_CONFIG } from "@/config/brand";
 import { LandingParallax } from "@/components/LandingParallax";
-import { getLandingPublicData, getPublicBaseUrl } from "@/lib/landing-data";
+import {
+  buildAbsoluteUrl,
+  getLandingPublicData,
+  getPublicBaseUrl,
+} from "@/lib/landing-data";
 
 export const dynamic = "force-dynamic";
 
-export function generateMetadata(): Metadata {
-  const baseUrl = getPublicBaseUrl();
+export async function generateMetadata(): Promise<Metadata> {
+  const baseUrl = getPublicBaseUrl(await headers());
   const title = `${BRAND_CONFIG.name} — ${BRAND_CONFIG.tagline}`;
   const description = BRAND_CONFIG.shortDesc;
+  const ogImage = buildAbsoluteUrl(baseUrl, "/images/hero-parallax.webp");
 
   return {
     ...(baseUrl ? { metadataBase: new URL(baseUrl) } : {}),
-    alternates: { canonical: "/" },
+    alternates: { canonical: buildAbsoluteUrl(baseUrl, "/") },
     title,
     description,
     openGraph: {
@@ -24,7 +30,7 @@ export function generateMetadata(): Metadata {
       siteName: BRAND_CONFIG.name,
       images: [
         {
-          url: "/images/hero-parallax.webp",
+          url: ogImage,
           width: 1200,
           height: 630,
           alt: `${BRAND_CONFIG.name} — ${BRAND_CONFIG.tagline}`,
@@ -35,7 +41,7 @@ export function generateMetadata(): Metadata {
       card: "summary_large_image",
       title,
       description,
-      images: ["/images/hero-parallax.webp"],
+      images: [ogImage],
     },
   };
 }

@@ -82,23 +82,35 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
 
   const cycleStage = data.activeCycle?.currentStage ?? 0;
   const cycleStatus = data.activeCycle?.status || "REGISTERED_UNPAID";
+  const prevStage3RefCount = data.activeCycle?.prevStage3RefCount ?? null;
   let cycleReqUnmet: string | null = null;
   if (wdSource === "CYCLE") {
     if (!data.activeCycle || cycleStatus === "REGISTERED_UNPAID") {
       cycleReqUnmet = "Belum ada siklus aktif untuk penarikan saldo siklus.";
+    } else if (cycleStatus === "RESET_AWAITING_DEPOSIT") {
+      const effectiveRef =
+        prevStage3RefCount !== null
+          ? prevStage3RefCount
+          : data.activeCycle.stage3RefCount ?? 0;
+      if (effectiveRef < 5 && cycleWd > 0) {
+        cycleReqUnmet = "Syarat WD Tahap 3: minimal 5 referral Tahap 1.";
+      }
     } else if (
       cycleStage === 1 &&
-      (data.activeCycle.stage1RefCount ?? 0) < 1
+      (data.activeCycle.stage1RefCount ?? 0) < 1 &&
+      !(prevStage3RefCount !== null && prevStage3RefCount >= 5)
     ) {
       cycleReqUnmet =
-        "Syarat WD Tahap 1: minimal 1 referral langsung Tahap 1.";
+        prevStage3RefCount !== null
+          ? "Syarat WD Tahap 3: minimal 5 referral Tahap 1."
+          : "Syarat WD Tahap 1: minimal 1 referral langsung Tahap 1.";
     } else if (
       cycleStage === 2 &&
       (data.activeCycle.stage2RefCount ?? 0) < 2
     ) {
       cycleReqUnmet = "Syarat WD Tahap 2: minimal 2 referral Tahap 1.";
     } else if (
-      (cycleStage === 3 || cycleStatus === "RESET_AWAITING_DEPOSIT") &&
+      cycleStage === 3 &&
       (data.activeCycle.stage3RefCount ?? 0) < 5 &&
       cycleWd > 0
     ) {

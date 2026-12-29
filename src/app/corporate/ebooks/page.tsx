@@ -33,6 +33,7 @@ interface AdminEbookItem {
     linksCount: number;
     viewsCount: number;
     ctaClickCount: number;
+    registrationsCount?: number;
   };
 }
 
@@ -623,7 +624,7 @@ export default function CorporateEbooksPage() {
                           </span>
                           {book.shareSummary && book.shareSummary.linksCount > 0 && (
                             <span className="text-[11px] text-zinc-500">
-                              · {book.shareSummary.linksCount} tautan · {book.shareSummary.viewsCount} dilihat · {book.shareSummary.ctaClickCount} CTA
+                              · {book.shareSummary.linksCount} tautan · {book.shareSummary.viewsCount} dilihat · {book.shareSummary.ctaClickCount} CTA · {book.shareSummary.registrationsCount ?? 0} daftar
                             </span>
                           )}
                         </div>

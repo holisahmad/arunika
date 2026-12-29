@@ -1,6 +1,10 @@
 /**
- * In-memory Sliding-Window Rate Limiter (Anti-DDoS & Brute-Force Guard)
- * Ringan, O(1) lookup, dengan pembersihan otomatis agar memori tetap rendah.
+ * In-memory Sliding-Window Rate Limiter & Login Lockout Guard.
+ * Ringan, O(1) lookup, dengan pembersihan otomatis agar memori tetap bounded.
+ *
+ * Batas arsitektur: penyimpanan in-memory bersifat per-proses (optimal untuk
+ * deploy single-instance/VPS). Untuk skala multi-instance/serverless tanpa
+ * sticky memory, migrasikan counter ke Redis atau tabel database bersama.
  */
 interface Bucket {
   count: number;
@@ -54,13 +58,41 @@ export function getClientIp(headers: Headers): string {
   return headers.get("x-real-ip")?.trim() || "127.0.0.1";
 }
 
-const loginFailStore = new Map<string, { attempts: number; lockUntil: number }>();
+const MAX_LOGIN_FAIL_ENTRIES = 5_000;
+const LOGIN_LOCKOUT_MS = 15 * 60 * 1000; // 15 menit lockout
+const loginFailStore = new Map<
+  string,
+  { attempts: number; lockUntil: number; updatedAt: number }
+>();
+let lastLoginCleanup = Date.now();
 
-export function checkBruteForceLockout(identifier: string): {
+export function cleanupExpiredLoginFailures(now = Date.now()): void {
+  for (const [key, rec] of loginFailStore.entries()) {
+    const expiredLock = rec.lockUntil > 0 && rec.lockUntil <= now;
+    const staleIdle = rec.lockUntil === 0 && now - rec.updatedAt > LOGIN_LOCKOUT_MS;
+    if (expiredLock || staleIdle) {
+      loginFailStore.delete(key);
+    }
+  }
+  // Hard cap agar memori tetap bounded bila ada serangan username acak masif
+  while (loginFailStore.size > MAX_LOGIN_FAIL_ENTRIES) {
+    const oldestKey = loginFailStore.keys().next().value;
+    if (oldestKey === undefined) break;
+    loginFailStore.delete(oldestKey);
+  }
+  lastLoginCleanup = now;
+}
+
+export function checkBruteForceLockout(
+  identifier: string,
+  now = Date.now()
+): {
   isLocked: boolean;
   remainingSeconds: number;
 } {
-  const now = Date.now();
+  if (now - lastLoginCleanup > 60_000) {
+    cleanupExpiredLoginFailures(now);
+  }
   const rec = loginFailStore.get(identifier);
   if (rec && rec.lockUntil > now) {
     return {
@@ -68,19 +100,33 @@ export function checkBruteForceLockout(identifier: string): {
       remainingSeconds: Math.max(1, Math.ceil((rec.lockUntil - now) / 1000)),
     };
   }
+  if (rec && rec.lockUntil > 0 && rec.lockUntil <= now) {
+    loginFailStore.delete(identifier);
+  }
   return { isLocked: false, remainingSeconds: 0 };
 }
 
-export function recordFailedLogin(identifier: string): void {
-  const now = Date.now();
-  const rec = loginFailStore.get(identifier) || { attempts: 0, lockUntil: 0 };
+export function recordFailedLogin(identifier: string, now = Date.now()): void {
+  if (now - lastLoginCleanup > 60_000 || loginFailStore.size >= MAX_LOGIN_FAIL_ENTRIES) {
+    cleanupExpiredLoginFailures(now);
+  }
+  const existing = loginFailStore.get(identifier);
+  const rec =
+    existing && (existing.lockUntil === 0 || existing.lockUntil > now)
+      ? existing
+      : { attempts: 0, lockUntil: 0, updatedAt: now };
   rec.attempts += 1;
+  rec.updatedAt = now;
   if (rec.attempts >= 5) {
-    rec.lockUntil = now + 15 * 60 * 1000; // 15 menit lockout
+    rec.lockUntil = now + LOGIN_LOCKOUT_MS;
   }
   loginFailStore.set(identifier, rec);
 }
 
 export function clearFailedLogin(identifier: string): void {
   loginFailStore.delete(identifier);
+}
+
+export function getLoginFailStoreSize(): number {
+  return loginFailStore.size;
 }

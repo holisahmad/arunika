@@ -11,6 +11,7 @@ import {
   isModuleFrozen,
   signSessionToken,
 } from "@/lib/auth";
+import { hashPreviewToken, isPreviewLinkActive } from "@/lib/ebook-preview";
 import {
   CURRENT_TERMS_VERSION,
   normalizeWhatsappId,
@@ -36,13 +37,15 @@ const registerSchema = z.object({
   referralCode: z.string().trim().optional(),
   agreed: z
     .boolean({
-      required_error: "Anda wajib menyetujui Ketentuan Penggunaan & Privasi.",
-      invalid_type_error:
-        "Persetujuan Ketentuan Penggunaan & Privasi tidak valid.",
+      error: (issue) =>
+        issue.input === undefined
+          ? "Anda wajib menyetujui Ketentuan Penggunaan & Privasi."
+          : "Persetujuan Ketentuan Penggunaan & Privasi tidak valid.",
     })
     .refine((v) => v === true, {
       message: "Anda wajib menyetujui Ketentuan Penggunaan & Privasi.",
     }),
+  previewToken: z.string().trim().max(128).optional(),
   website: z.string().optional(), // honeypot anti-bot
 });
 
@@ -121,6 +124,11 @@ export async function POST(request: Request) {
     const cookieRef = cookieStore.get(REFERRAL_COOKIE_NAME)?.value;
     const explicitRef = (parsed.data.referralCode || "").trim();
     const refInput = explicitRef || (cookieRef || "").trim();
+    const rawPreviewToken = (
+      parsed.data.previewToken ||
+      cookieStore.get("arunika_pl")?.value ||
+      ""
+    ).trim();
 
     let referredById: string | null = null;
     if (refInput) {
@@ -145,8 +153,41 @@ export async function POST(request: Request) {
       referredById = referrer.id;
     }
 
-    const passwordHash = await bcrypt.hash(parsed.data.password, 12);
     const now = new Date();
+    let validPreviewLinkId: string | null = null;
+    if (
+      referredById &&
+      rawPreviewToken.length >= 16 &&
+      rawPreviewToken.length <= 128
+    ) {
+      const previewLink = await prisma.ebookPreviewLink.findUnique({
+        where: { tokenHash: hashPreviewToken(rawPreviewToken) },
+        select: {
+          id: true,
+          userId: true,
+          expiresAt: true,
+          revokedAt: true,
+          ebook: { select: { isActive: true, isShareable: true } },
+        },
+      });
+      if (
+        previewLink &&
+        previewLink.userId === referredById &&
+        previewLink.ebook.isActive &&
+        previewLink.ebook.isShareable &&
+        isPreviewLinkActive(previewLink, now)
+      ) {
+        validPreviewLinkId = previewLink.id;
+      }
+    }
+
+    const sourceChannel = validPreviewLinkId
+      ? "EBOOK_PREVIEW"
+      : referredById
+      ? "LANDING_REFERRAL"
+      : "DIRECT";
+
+    const passwordHash = await bcrypt.hash(parsed.data.password, 12);
 
     let user: {
       id: string;
@@ -167,6 +208,8 @@ export async function POST(request: Request) {
             city: parsed.data.city,
             referralCode: myRefCode,
             referredById,
+            sourceChannel,
+            previewLinkId: validPreviewLinkId,
             termsVersion: CURRENT_TERMS_VERSION,
             termsAcceptedAt: now,
             wallet: { create: {} },
@@ -200,6 +243,13 @@ export async function POST(request: Request) {
         { error: "Gagal menghasilkan kode referral unik. Silakan coba lagi." },
         { status: 500 }
       );
+    }
+
+    if (validPreviewLinkId) {
+      await prisma.ebookPreviewLink.update({
+        where: { id: validPreviewLinkId },
+        data: { registrationsCount: { increment: 1 } },
+      });
     }
 
     const token = await signSessionToken({

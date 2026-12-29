@@ -1,5 +1,6 @@
 import React from "react";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { ArunikaLogo } from "@/components/ui/ArunikaLogo";
@@ -7,6 +8,7 @@ import { Card } from "@/components/ui/Card";
 import { PreviewReaderClient } from "@/components/PreviewReaderClient";
 import { BRAND_CONFIG } from "@/config/brand";
 import { resolvePublicPreviewByToken } from "@/lib/ebook-preview-server";
+import { buildAbsoluteUrl, getPublicBaseUrl } from "@/lib/landing-data";
 
 export const dynamic = "force-dynamic";
 
@@ -24,13 +26,15 @@ export async function generateMetadata({
     };
   }
 
+  const baseUrl = getPublicBaseUrl(await headers());
   const title = `Pratinjau: ${resolved.ebook.title} · ${BRAND_CONFIG.name}`;
   const description = `Dibagikan oleh ${resolved.sharer.fullName}. ${resolved.ebook.synopsis}`;
   const images = resolved.ebook.hasCover
-    ? [`/api/preview/${token}/cover`]
+    ? [buildAbsoluteUrl(baseUrl, `/api/preview/${token}/cover`)]
     : undefined;
 
   return {
+    ...(baseUrl ? { metadataBase: new URL(baseUrl) } : {}),
     title,
     description,
     robots: { index: false, follow: false },

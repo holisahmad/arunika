@@ -26,7 +26,20 @@ export async function GET(request: Request) {
       ? getWibDateDaysAgo(29)
       : null;
 
-  const [ebooks, dailyStats, progressRows] = await Promise.all([
+  const progressWhere = {
+    ...(minDate
+      ? {
+          lastReadDate: { gte: minDate },
+        }
+      : {}),
+    ...(segment === "STARTER"
+      ? { isStarterSegment: true }
+      : segment === "ACTIVE"
+      ? { isStarterSegment: false }
+      : {}),
+  };
+
+  const [ebooks, dailyStats, progressAgg, completedAgg] = await Promise.all([
     prisma.ebook.findMany({
       orderBy: { createdAt: "asc" },
       select: {
@@ -48,24 +61,20 @@ export async function GET(request: Request) {
         uniqueReaders: true,
       },
     }),
-    prisma.ebookReadProgress.findMany({
+    prisma.ebookReadProgress.groupBy({
+      by: ["ebookId"],
+      where: progressWhere,
+      _count: { _all: true },
+      _avg: { maxPercent: true },
+      _max: { lastReadAt: true },
+    }),
+    prisma.ebookReadProgress.groupBy({
+      by: ["ebookId"],
       where: {
-        ...(minDate
-          ? {
-              lastReadDate: { gte: minDate },
-            }
-          : {}),
-        ...(segment === "STARTER"
-          ? { isStarterSegment: true }
-          : segment === "ACTIVE"
-          ? { isStarterSegment: false }
-          : {}),
+        ...progressWhere,
+        maxPercent: { gte: 80 },
       },
-      select: {
-        ebookId: true,
-        maxPercent: true,
-        lastReadAt: true,
-      },
+      _count: { _all: true },
     }),
   ]);
 
@@ -79,31 +88,21 @@ export async function GET(request: Request) {
     ])
   );
 
-  const progMap = new Map<
-    string,
-    {
-      count: number;
-      sumPct: number;
-      completedCount: number;
-      lastReadAt: Date | null;
-    }
-  >();
+  const completedMap = new Map(
+    completedAgg.map((c) => [c.ebookId, c._count._all])
+  );
 
-  for (const row of progressRows) {
-    const cur = progMap.get(row.ebookId) || {
-      count: 0,
-      sumPct: 0,
-      completedCount: 0,
-      lastReadAt: null,
-    };
-    cur.count += 1;
-    cur.sumPct += row.maxPercent;
-    if (row.maxPercent >= 80) cur.completedCount += 1;
-    if (!cur.lastReadAt || row.lastReadAt > cur.lastReadAt) {
-      cur.lastReadAt = row.lastReadAt;
-    }
-    progMap.set(row.ebookId, cur);
-  }
+  const progMap = new Map(
+    progressAgg.map((row) => [
+      row.ebookId,
+      {
+        count: row._count._all,
+        avgPercent: Math.round(row._avg.maxPercent ?? 0),
+        completedCount: completedMap.get(row.ebookId) ?? 0,
+        lastReadAt: row._max.lastReadAt ?? null,
+      },
+    ])
+  );
 
   const ranking = ebooks
     .map((eb) => {
@@ -116,8 +115,7 @@ export async function GET(request: Request) {
           ? prog?.count ?? 0
           : daily?.dailyUnique ?? prog?.count ?? 0;
       const sessions = daily?.sessions ?? 0;
-      const avgPercent =
-        prog && prog.count > 0 ? Math.round(prog.sumPct / prog.count) : 0;
+      const avgPercent = prog?.avgPercent ?? 0;
       const completionRate =
         prog && prog.count > 0
           ? Math.round((prog.completedCount / prog.count) * 100)
