@@ -21,6 +21,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { SkeletonCard } from "@/components/ui/SkeletonCard";
 import { StatusBanner } from "@/components/ui/StatusBanner";
 import { inputBaseClass } from "@/components/ui/FormField";
+import { BRAND_CONFIG } from "@/config/brand";
 import { formatCycleStatusId } from "@/lib/dashboard-helpers";
 import {
   formatCycleStatusLabel,
@@ -121,7 +122,7 @@ export default function CorporatePortalPage() {
   const [isPaymentEditMode, setIsPaymentEditMode] = useState(false);
   const [isDevConfigEditMode, setIsDevConfigEditMode] = useState(false);
   const [devConfigForm, setDevConfigForm] = useState({
-    APP_NAME: "ARUNIKA",
+    APP_NAME: BRAND_CONFIG.name,
     WD_FEE_PERCENT: "10",
     WD_COMPANY_SHARE_PERCENT: "80",
     WD_DEVELOPER_SHARE_PERCENT: "20",
@@ -205,7 +206,7 @@ export default function CorporatePortalPage() {
             ])
           );
           setDevConfigForm({
-            APP_NAME: sMap.get("APP_NAME") || "ARUNIKA",
+            APP_NAME: sMap.get("APP_NAME") || BRAND_CONFIG.name,
             WD_FEE_PERCENT: sMap.get("WD_FEE_PERCENT") || "10",
             WD_COMPANY_SHARE_PERCENT:
               sMap.get("WD_COMPANY_SHARE_PERCENT") || "80",

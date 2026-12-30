@@ -111,7 +111,7 @@ export const PRESENTATION_SLIDES: PresentationSlide[] = [
     id: "cara-mulai",
     number: 6,
     eyebrow: "LANGKAH MEMULAI",
-    title: "5 Langkah Mulai Bergabung di Arunika",
+    title: `5 Langkah Mulai Bergabung di ${BRAND_CONFIG.name}`,
     summary:
       "Proses pendaftaran hingga mulai berbagi tautan referral dibuat ringkas dan dipandu oleh checklist di Beranda.",
     points: [
@@ -143,7 +143,7 @@ export const OBJECTION_ANSWERS: ObjectionItem[] = [
     id: "jaminan-hasil",
     question: "Apakah penghasilan atau waktu pencairan dijamin pasti?",
     answer:
-      "Tidak. Arunika tidak menjanjikan penghasilan pasif atau tanggal pencairan pasti. Seluruh simulasi tahap bergantung pada pertumbuhan komunitas di antrean FIFO dan pemenuhan syarat referral masing-masing tahap.",
+      `Tidak. ${BRAND_CONFIG.name} tidak menjanjikan penghasilan pasif atau tanggal pencairan pasti. Seluruh simulasi tahap bergantung pada pertumbuhan komunitas di antrean FIFO dan pemenuhan syarat referral masing-masing tahap.`,
   },
   {
     id: "perbedaan-fifo",
@@ -170,8 +170,8 @@ export function buildMarketingTemplates(params: {
   username?: string;
   referralUrl: string;
 }): MarketingTemplate[] {
-  const senderName = params.fullName?.trim() || "Tim Arunika";
-  const handle = params.username ? `@${params.username}` : "member Arunika";
+  const senderName = params.fullName?.trim() || `Tim ${BRAND_CONFIG.name}`;
+  const handle = params.username ? `@${params.username}` : `member ${BRAND_CONFIG.name}`;
   const link = params.referralUrl;
 
   return [

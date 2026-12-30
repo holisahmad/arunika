@@ -676,7 +676,7 @@ export default function EbooksPage() {
                   </Button>
                   <a
                     href={`https://wa.me/?text=${encodeURIComponent(
-                      `Halo, saya ingin berbagi pratinjau eBook "${shareBook.title}" di Arunika (${shareBook.previewMaxPages || 1} halaman pertama gratis):\n${generatedShareUrl}`
+                      `Halo, saya ingin berbagi pratinjau eBook "${shareBook.title}" di ${BRAND_CONFIG.name} (${shareBook.previewMaxPages || 1} halaman pertama gratis):\n${generatedShareUrl}`
                     )}`}
                     target="_blank"
                     rel="noopener noreferrer"

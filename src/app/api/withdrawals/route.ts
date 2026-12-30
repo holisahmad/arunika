@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { BRAND_CONFIG } from "@/config/brand";
 import { UserRole, WithdrawalSource } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -195,7 +196,7 @@ export async function POST(request: Request) {
         accountNumber: bank.accountNumber,
         accountHolderName: bank.accountHolderName,
         amount: wd.netAmount,
-        description: `Penarikan dana Arunika (${wd.id})`,
+        description: `Penarikan dana ${BRAND_CONFIG.name} (${wd.id})`,
       });
 
       if (!disb.ok) {

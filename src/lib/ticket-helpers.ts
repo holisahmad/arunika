@@ -1,3 +1,4 @@
+import { BRAND_CONFIG } from "@/config/brand";
 import {
   formatTicketCategoryLabel,
   formatTicketPriorityLabel,
@@ -130,7 +131,7 @@ export function buildQuickReplyTemplates({
     {
       id: "greet",
       label: "Sapaan & cek",
-      text: `Halo ${name}, terima kasih telah menghubungi Admin ARUNIKA terkait kendala ${cat}. Saat ini kami sedang memeriksa data akun Anda.`,
+      text: `Halo ${name}, terima kasih telah menghubungi Admin ${BRAND_CONFIG.name} terkait kendala ${cat}. Saat ini kami sedang memeriksa data akun Anda.`,
     },
     {
       id: "need-proof",

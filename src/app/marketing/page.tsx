@@ -294,7 +294,7 @@ export default function MarketingPage() {
         <div className="no-print">
           <StatusBanner
             tone="info"
-            title="Pedoman Komunikasi Jujur Arunika"
+            title={`Pedoman Komunikasi Jujur ${BRAND_CONFIG.name}`}
             description="Potensi dan simulasi tahap bukan janji penghasilan atau tanggal pencairan pasti. Selalu sampaikan komponen biaya, syarat referral, dan akses eBook Starter 30 hari secara terbuka."
           />
         </div>
@@ -545,7 +545,7 @@ export default function MarketingPage() {
                   <p>
                     Rekening tujuan WD dikunci atas nama pemilik. Perubahan
                     rekening wajib verifikasi bukti Admin + masa tunggu WD 24
-                    jam. Arunika tidak menjanjikan penghasilan pasti atau tanggal
+                    jam. {BRAND_CONFIG.name} tidak menjanjikan penghasilan pasti atau tanggal
                     pencairan tertentu.
                   </p>
                 </div>

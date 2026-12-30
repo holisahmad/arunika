@@ -1,3 +1,5 @@
+import { BRAND_CONFIG } from "@/config/brand";
+
 export type JourneyActionType =
   | "deposit"
   | "ebooks"
@@ -157,7 +159,7 @@ export function buildMemberJourneySummary(
     whereAmI = `Siklus ${input.cycleNumber} · Tahap 3 Selesai`;
   }
 
-  let whatHappened = input.latestEventTitle || "Akun terdaftar di Arunika.";
+  let whatHappened = input.latestEventTitle || `Akun terdaftar di ${BRAND_CONFIG.name}.`;
   if (!input.latestEventTitle) {
     if (input.hasPendingDeposit) {
       whatHappened = "Bukti deposit sudah dikirim dan menunggu pemeriksaan Admin.";

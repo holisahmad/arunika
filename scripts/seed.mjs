@@ -69,8 +69,9 @@ async function main() {
     console.log(`Seeded ${user.role}: ${user.username} (${user.email})`);
   }
 
+  const appName = (process.env.NEXT_PUBLIC_APP_NAME || "ARUNIKA").trim() || "ARUNIKA";
   const defaultSettings = [
-    { key: "APP_NAME", value: "ARUNIKA" },
+    { key: "APP_NAME", value: appName },
     { key: "FREEZE_ALL", value: "false" },
     { key: "FREEZE_REGISTER", value: "false" },
     { key: "FREEZE_DEPOSIT", value: "false" },

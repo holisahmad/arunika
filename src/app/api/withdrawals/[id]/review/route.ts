@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { BRAND_CONFIG } from "@/config/brand";
 import fs from "node:fs";
 import path from "node:path";
 import { UserRole } from "@prisma/client";
@@ -153,7 +154,7 @@ export async function POST(
             accountNumber: bank.accountNumber,
             accountHolderName: bank.accountHolderName,
             amount: wd.netAmount,
-            description: `Penarikan dana Arunika (${wd.id})`,
+            description: `Penarikan dana ${BRAND_CONFIG.name} (${wd.id})`,
           });
           if (!disb.ok) {
             await finalizeGatewayWithdrawalFailure(wd.id, disb.error);

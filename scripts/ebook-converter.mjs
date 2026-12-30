@@ -17,6 +17,7 @@ export function toEbookSlug(fileName) {
 }
 
 function buildWatermarkSvg(width, height) {
+  const brand = (process.env.NEXT_PUBLIC_APP_NAME || "ARUNIKA").trim().toUpperCase();
   const rows = [0.2, 0.45, 0.7, 0.9];
   const texts = rows
     .map((ratio) => {
@@ -25,7 +26,7 @@ function buildWatermarkSvg(width, height) {
       return `<text x="${x}" y="${y}" text-anchor="middle" transform="rotate(-24 ${x} ${y})" font-family="Arial, sans-serif" font-weight="700" font-size="${Math.max(
         22,
         Math.round(width * 0.026)
-      )}" letter-spacing="4" fill="#991B1B" fill-opacity="0.11">ARUNIKA · BACA SAJA · DOKUMEN TERLINDUNGI</text>`;
+      )}" letter-spacing="4" fill="#991B1B" fill-opacity="0.11">${brand} · BACA SAJA · DOKUMEN TERLINDUNGI</text>`;
     })
     .join("");
 

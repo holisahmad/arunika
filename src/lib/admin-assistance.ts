@@ -1,3 +1,5 @@
+import { BRAND_CONFIG } from "@/config/brand";
+
 export const TEMP_PASSWORD_TTL_HOURS = 24;
 export const BANK_UNLOCK_COOLDOWN_HOURS = 24;
 
@@ -79,7 +81,7 @@ export function buildResetPasswordWaUrl(
   const cleanWa = waNumber.replace(/[^0-9]/g, "");
   const expStr = formatCooldownEndId(params.expiresAt);
   const message = [
-    "Halo, berikut akses sementara akun ARUNIKA Anda:",
+    `Halo, berikut akses sementara akun ${BRAND_CONFIG.name} Anda:`,
     `Username: ${params.username}`,
     `Password sementara: ${params.tempPassword}`,
     `Berlaku hingga: ${expStr} (maksimal 24 jam).`,

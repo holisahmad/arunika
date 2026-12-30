@@ -2,8 +2,10 @@
  * Centralized Brand Configuration
  * Ubah nama sistem, tagline, dan warna di satu tempat ini (atau via .env NEXT_PUBLIC_APP_NAME).
  */
+const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || "ARUNIKA";
+
 export const BRAND_CONFIG = {
-  name: process.env.NEXT_PUBLIC_APP_NAME || "ARUNIKA",
+  name: APP_NAME,
   tagline:
     process.env.NEXT_PUBLIC_APP_TAGLINE ||
     "Komunitas Jaringan 3-Tahap Transparan & Terukur",
@@ -18,7 +20,7 @@ export const BRAND_CONFIG = {
   companyBank: {
     bankName: "BCA",
     accountNumber: "8290123456",
-    accountHolder: "PT ARUNIKA KOMUNITAS INDONESIA",
+    accountHolder: `PT ${APP_NAME.toUpperCase()} KOMUNITAS INDONESIA`,
   },
-  qrisMerchantName: "ARUNIKA OFFICIAL",
+  qrisMerchantName: `${APP_NAME.toUpperCase()} OFFICIAL`,
 } as const;

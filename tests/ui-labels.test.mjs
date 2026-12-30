@@ -132,4 +132,26 @@ test("formatRupiahSafe handles NaN, undefined, null, Infinity safely and promo u
   assert.match(seedScript, /mustChangePassword:\s*forcePasswordChange/);
   const simScript = fs.readFileSync(path.resolve("scripts/simulate-operations.mjs"), "utf8");
   assert.match(simScript, /NODE_ENV === "production"/);
+
+  // Pastikan manifest PWA dinamis memakai BRAND_CONFIG dan tidak ada teks user-facing hardcoded Arunika di file teraudit
+  assert.equal(fs.existsSync(path.resolve("public/manifest.webmanifest")), false);
+  assert.equal(fs.existsSync(path.resolve("src/app/manifest.ts")), true);
+  for (const rel of [
+    "src/app/ebooks/page.tsx",
+    "src/app/marketing/page.tsx",
+    "src/app/preview/[token]/page.tsx",
+    "src/components/PreviewReaderClient.tsx",
+    "src/lib/member-onboarding.ts",
+    "src/lib/admin-assistance.ts",
+    "src/lib/ticket-helpers.ts",
+    "src/app/api/withdrawals/route.ts",
+    "src/app/api/withdrawals/[id]/review/route.ts",
+  ]) {
+    const content = fs.readFileSync(path.resolve(rel), "utf8");
+    assert.equal(
+      /\b(Arunika|ARUNIKA)\b/.test(content.replace(/ArunikaLogo|og-arunika/g, "")),
+      false,
+      `${rel} masih mengandung teks user-facing Arunika/ARUNIKA`
+    );
+  }
 });
