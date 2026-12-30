@@ -10,8 +10,16 @@ import {
 } from "../src/lib/matrix-math.ts";
 import {
   mapToGatewayBankCode,
+  resolveSelectedGatewayProvider,
   verifyWebhookTokenConstantTime,
 } from "../src/lib/payment-gateway.ts";
+import {
+  atcGatewayAdapter,
+  getAtcReadiness,
+  mapAtcDepositStatus,
+  mapAtcDisbursementStatus,
+} from "../src/lib/payment-gateway-atc.ts";
+import { buildFinanceCsv } from "../src/lib/finance-helpers.ts";
 import { validateSettingUpdate } from "../src/lib/corporate-helpers.ts";
 import { computeFinanceReconciliation } from "../src/lib/finance-helpers.ts";
 import {
@@ -112,4 +120,91 @@ test("UI labels & gateway security invariants hold", () => {
     "utf8"
   );
   assert.match(gwDepSrc, /isModuleFrozen\("FREEZE_DEPOSIT"\)/);
+});
+
+test("ATC adapter framework stays fail-closed until docs & credentials ready and isolates CSV providers", async () => {
+  const prevProvider = process.env.PAYMENT_GATEWAY_PROVIDER;
+  const prevReady = process.env.ATC_ENDPOINTS_READY;
+  try {
+    delete process.env.PAYMENT_GATEWAY_PROVIDER;
+    assert.equal(resolveSelectedGatewayProvider(), null);
+
+    process.env.PAYMENT_GATEWAY_PROVIDER = "atc";
+    process.env.ATC_ENDPOINTS_READY = "false";
+    assert.equal(resolveSelectedGatewayProvider(), "atc");
+    const readiness = getAtcReadiness();
+    assert.equal(readiness.ready, false);
+
+    // ATC tidak boleh membuat transaksi palsu saat belum siap
+    await assert.rejects(
+      () =>
+        atcGatewayAdapter.createQrisCharge({
+          externalId: "DEP-ATC-TEST-1",
+          amount: 555000,
+          expiresAt: new Date(Date.now() + 3600_000),
+        }),
+      /belum aktif/i
+    );
+    const disbRes = await atcGatewayAdapter.createDisbursement({
+      externalId: "WD-ATC-TEST-1",
+      bankName: "BCA",
+      accountNumber: "1234567890",
+      accountHolderName: "Uji",
+      amount: 100000,
+      description: "Test",
+    });
+    assert.equal(disbRes.ok, false);
+
+    // Mapping status tidak dikenal wajib tidak mengaktifkan deposit / menyelesaikan WD
+    assert.equal(mapAtcDepositStatus("UNKNOWN_XYZ"), "PENDING");
+    assert.equal(mapAtcDepositStatus("PAID"), "PAID");
+    assert.equal(mapAtcDisbursementStatus("UNKNOWN_XYZ"), "PROCESSING");
+    assert.equal(mapAtcDisbursementStatus("COMPLETED"), "COMPLETED");
+
+    // Webhook ATC fail-closed saat belum siap
+    assert.equal(
+      atcGatewayAdapter.verifyWebhook({
+        headers: new Headers({ "x-atc-signature": "any" }),
+        rawBody: '{"status":"PAID"}',
+      }),
+      false
+    );
+
+    const atcWebhookSrc = fs.readFileSync(
+      path.resolve("src/app/api/webhooks/atc/route.ts"),
+      "utf8"
+    );
+    assert.match(atcWebhookSrc, /verifyWebhook/);
+    assert.match(atcWebhookSrc, /status:\s*503/);
+    assert.match(atcWebhookSrc, /status:\s*401/);
+
+    // CSV keuangan memisahkan provider tanpa membocorkan kolom Developer ke COMPANY_MAIN
+    const csvComp = buildFinanceCsv(
+      [
+        {
+          kind: "DEPOSIT",
+          id: "d-atc",
+          createdAt: "2026-12-30T00:00:00.000Z",
+          username: "uji",
+          fullName: "Uji",
+          city: "Jakarta",
+          status: "APPROVED",
+          sourceOrMethod: "QRIS_AUTO",
+          provider: "atc",
+          grossAmount: 500000,
+          feeAmount: 0,
+          netAmount: 500000,
+        },
+      ],
+      "COMPANY_MAIN"
+    );
+    assert.ok(csvComp.includes("Provider"));
+    assert.ok(csvComp.includes("ATC via SIP"));
+    assert.equal(csvComp.includes("Komponen Aktivasi"), false);
+  } finally {
+    if (prevProvider === undefined) delete process.env.PAYMENT_GATEWAY_PROVIDER;
+    else process.env.PAYMENT_GATEWAY_PROVIDER = prevProvider;
+    if (prevReady === undefined) delete process.env.ATC_ENDPOINTS_READY;
+    else process.env.ATC_ENDPOINTS_READY = prevReady;
+  }
 });

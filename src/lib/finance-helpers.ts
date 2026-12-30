@@ -174,6 +174,7 @@ export interface FinanceCsvRow {
   city: string;
   status: string;
   sourceOrMethod: string;
+  provider?: string | null;
   grossAmount: number;
   feeAmount: number;
   netAmount: number;
@@ -197,6 +198,7 @@ export function buildFinanceCsv(
     "Kota",
     "Status",
     "Metode/Sumber",
+    "Provider",
     "Nominal Kotor",
     "Biaya Admin",
     "Nominal Bersih",
@@ -220,6 +222,14 @@ export function buildFinanceCsv(
         : r.sourceOrMethod === "QRIS"
         ? "QRIS"
         : "Transfer Bank";
+    const providerLabel =
+      (r.provider || "").toLowerCase() === "xendit"
+        ? "Xendit"
+        : (r.provider || "").toLowerCase() === "atc"
+        ? "ATC via SIP"
+        : (r.provider || "").toLowerCase() === "mock"
+        ? "Simulasi Lokal"
+        : "Transfer Manual";
     const cells: unknown[] = [
       r.kind === "DEPOSIT" ? "Deposit" : "Penarikan (WD)",
       r.id,
@@ -229,6 +239,7 @@ export function buildFinanceCsv(
       r.city,
       statusId,
       srcLabel,
+      providerLabel,
       r.grossAmount,
       r.feeAmount,
       r.netAmount,

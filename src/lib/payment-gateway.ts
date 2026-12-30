@@ -1,22 +1,22 @@
 import crypto from "node:crypto";
 import { prisma } from "./prisma";
 import { MATRIX_CONSTANTS } from "./matrix-math";
+import {
+  atcGatewayAdapter,
+  getAtcReadiness,
+} from "./payment-gateway-atc";
+import type {
+  GatewayMode,
+  GatewayProviderName,
+  GatewayRuntimeConfig,
+} from "./payment-gateway-types";
 
-export type GatewayProviderName = "xendit" | "mock";
-export type GatewayMode = "sandbox" | "production" | "mock";
-
-export interface GatewayRuntimeConfig {
-  provider: GatewayProviderName;
-  mode: GatewayMode;
-  isConfigured: boolean;
-  isMockMode: boolean;
-  qrisEnabled: boolean;
-  vaEnabled: boolean;
-  disbursementEnabled: boolean;
-  vaBanks: string[];
-  depositBankFee: number;
-  wdBankFee: number;
-}
+export type {
+  GatewayMode,
+  GatewayProviderName,
+  GatewayRuntimeConfig,
+  PaymentGatewayAdapter,
+} from "./payment-gateway-types";
 
 const DEFAULT_VA_BANKS = ["BCA", "BNI", "BRI", "MANDIRI", "PERMATA"];
 
@@ -45,7 +45,21 @@ export function mapToGatewayBankCode(bankName: string): string {
   return upper.replace(/[^A-Z0-9_]/g, "").slice(0, 20) || "BCA";
 }
 
+export function resolveSelectedGatewayProvider(): GatewayProviderName | null {
+  const raw = (process.env.PAYMENT_GATEWAY_PROVIDER || "").trim().toLowerCase();
+  if (raw === "atc" || raw === "xendit" || raw === "mock") {
+    return raw;
+  }
+  return null;
+}
+
 export function isMockGatewayAllowed(): boolean {
+  const selected = resolveSelectedGatewayProvider();
+  if (selected === "atc") return false;
+  if (selected === "mock") {
+    if (process.env.NODE_ENV !== "production") return true;
+    return process.env.PAYMENT_GATEWAY_ALLOW_MOCK === "true";
+  }
   const mode = (process.env.PAYMENT_GATEWAY_MODE || "sandbox").toLowerCase();
   if (process.env.NODE_ENV !== "production") {
     return mode === "mock" || !process.env.XENDIT_SECRET_KEY;
@@ -105,18 +119,8 @@ export async function getGatewayRuntimeConfig(): Promise<GatewayRuntimeConfig> {
     MATRIX_CONSTANTS.DEFAULT_WD_BANK_FEE
   );
 
-  const secretKey = (process.env.XENDIT_SECRET_KEY || "").trim();
-  const mockAllowed = isMockGatewayAllowed();
-  const isConfigured = Boolean(secretKey) || mockAllowed;
+  const selectedProvider = resolveSelectedGatewayProvider();
   const rawMode = (process.env.PAYMENT_GATEWAY_MODE || "sandbox").toLowerCase();
-  const mode: GatewayMode =
-    mockAllowed && !secretKey
-      ? "mock"
-      : rawMode === "production"
-      ? "production"
-      : rawMode === "mock" && mockAllowed
-      ? "mock"
-      : "sandbox";
 
   const envQris = process.env.XENDIT_QRIS_ENABLED !== "false";
   const envDisb = process.env.XENDIT_DISBURSEMENT_ENABLED !== "false";
@@ -138,6 +142,42 @@ export async function getGatewayRuntimeConfig(): Promise<GatewayRuntimeConfig> {
     : envBanks.length > 0
     ? envBanks
     : DEFAULT_VA_BANKS;
+
+  if (selectedProvider === "atc") {
+    const atcReady = getAtcReadiness();
+    const atcMode: GatewayMode =
+      (process.env.ATC_ENV || rawMode).toLowerCase() === "production"
+        ? "production"
+        : "sandbox";
+    const isConfigured = atcReady.ready;
+    return {
+      provider: "atc",
+      mode: atcMode,
+      isConfigured,
+      isMockMode: false,
+      qrisEnabled: isConfigured && dbQris !== "false",
+      vaEnabled: isConfigured && vaBanks.length > 0 && dbVa !== "false",
+      disbursementEnabled: isConfigured && dbDisb !== "false",
+      vaBanks,
+      depositBankFee,
+      wdBankFee,
+      statusReason: atcReady.reason,
+    };
+  }
+
+  const secretKey = (process.env.XENDIT_SECRET_KEY || "").trim();
+  const mockAllowed = isMockGatewayAllowed();
+  const isConfigured = Boolean(secretKey) || mockAllowed;
+  const mode: GatewayMode =
+    selectedProvider === "mock" && mockAllowed
+      ? "mock"
+      : mockAllowed && !secretKey
+      ? "mock"
+      : rawMode === "production"
+      ? "production"
+      : rawMode === "mock" && mockAllowed
+      ? "mock"
+      : "sandbox";
 
   return {
     provider: mode === "mock" ? "mock" : "xendit",
@@ -172,7 +212,10 @@ export async function createGatewayQrisCharge(params: {
 }> {
   const cfg = await getGatewayRuntimeConfig();
   if (!cfg.qrisEnabled) {
-    throw new Error("Pembayaran QRIS otomatis belum aktif di server.");
+    throw new Error(cfg.statusReason || "Pembayaran QRIS otomatis belum aktif di server.");
+  }
+  if (cfg.provider === "atc") {
+    return atcGatewayAdapter.createQrisCharge(params);
   }
 
   if (cfg.isMockMode) {
@@ -230,7 +273,10 @@ export async function createGatewayVirtualAccount(params: {
 }> {
   const cfg = await getGatewayRuntimeConfig();
   if (!cfg.vaEnabled) {
-    throw new Error("Pembayaran Virtual Account otomatis belum aktif di server.");
+    throw new Error(cfg.statusReason || "Pembayaran Virtual Account otomatis belum aktif di server.");
+  }
+  if (cfg.provider === "atc") {
+    return atcGatewayAdapter.createVirtualAccount(params);
   }
 
   const bankCode = params.bankCode.trim().toUpperCase();
@@ -299,6 +345,13 @@ export async function queryGatewayDepositStatus(params: {
   if (!params.externalId || params.provider === "mock" || isMockGatewayAllowed()) {
     return { status: "PENDING" };
   }
+  if (params.provider === "atc") {
+    const r = await atcGatewayAdapter.queryDepositStatus(params);
+    return {
+      status: r.status === "FAILED" ? "EXPIRED" : r.status,
+      paidAmount: r.paidAmount,
+    };
+  }
 
   let gatewayId = "";
   if (params.gatewaySummaryJson) {
@@ -354,7 +407,13 @@ export async function createGatewayDisbursement(params: {
 > {
   const cfg = await getGatewayRuntimeConfig();
   if (!cfg.disbursementEnabled) {
-    return { ok: false, error: "Disbursement otomatis gateway belum aktif." };
+    return {
+      ok: false,
+      error: cfg.statusReason || "Disbursement otomatis gateway belum aktif.",
+    };
+  }
+  if (cfg.provider === "atc") {
+    return atcGatewayAdapter.createDisbursement(params);
   }
 
   const bankCode = mapToGatewayBankCode(params.bankName);

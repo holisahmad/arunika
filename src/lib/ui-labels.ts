@@ -200,3 +200,15 @@ export const SYSTEM_CONTROL_LABELS: Record<string, string> = {
 export function formatSystemControlLabel(key?: string | null): string {
   return (key && SYSTEM_CONTROL_LABELS[key]) || "Pengaturan Sistem";
 }
+
+export const GATEWAY_PROVIDER_LABELS: Record<string, string> = {
+  manual: "Transfer Manual",
+  xendit: "Xendit",
+  atc: "ATC via SIP",
+  mock: "Simulasi Lokal",
+};
+
+export function formatGatewayProviderLabel(provider?: string | null): string {
+  const key = (provider || "manual").trim().toLowerCase();
+  return GATEWAY_PROVIDER_LABELS[key] || "Gateway Lainnya";
+}

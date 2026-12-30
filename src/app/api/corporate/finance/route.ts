@@ -497,6 +497,7 @@ export async function GET(request: Request) {
       city: item.city,
       status: item.status,
       sourceOrMethod: item.sourceOrMethod,
+      provider: item.provider ?? "manual",
       grossAmount: item.grossAmount,
       feeAmount: item.feeAmount,
       netAmount: item.netAmount,

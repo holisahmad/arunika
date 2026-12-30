@@ -28,6 +28,7 @@ import { FinancePeriod } from "@/lib/finance-helpers";
 import {
   formatRoleLabel,
   formatDateTimeId,
+  formatGatewayProviderLabel,
   formatRupiahSafe as rp,
   formatWithdrawalSourceLabel,
 } from "@/lib/ui-labels";
@@ -36,6 +37,7 @@ interface QueueItem {
   kind: "DEPOSIT" | "WITHDRAWAL";
   id: string;
   createdAt: string;
+  provider?: string | null;
   reviewedAt: string | null;
   status: string;
   rejectReason: string | null;
@@ -1046,6 +1048,7 @@ export default function CorporateFinancePage() {
                         </div>
                         <div className="text-xs text-zinc-500 mt-0.5">
                           {srcLabel}
+                          {item.provider ? ` · ${formatGatewayProviderLabel(item.provider)}` : ""}
                           {item.maskedBankLabel ? ` · ${item.maskedBankLabel}` : ""} ·{" "}
                           {formatDateTimeId(item.createdAt)}
                         </div>
