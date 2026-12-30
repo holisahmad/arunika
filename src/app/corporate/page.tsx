@@ -27,6 +27,9 @@ import {
   formatGatewayStatusLabel,
   formatPaymentMethodLabel,
   formatRoleLabel,
+  formatDateTimeId,
+  formatNumberId,
+  formatRupiahSafe as rp,
   formatWithdrawalSourceLabel,
 } from "@/lib/ui-labels";
 import {
@@ -45,7 +48,7 @@ import {
   SETTING_KEY_LABELS,
 } from "@/lib/error-messages";
 
-const rp = (n: number) => `Rp${Math.round(n).toLocaleString("id-ID")}`;
+// Format Rupiah aman memakai formatRupiahSafe dari @/lib/ui-labels
 
 export default function CorporatePortalPage() {
   const [overview, setOverview] = useState<Record<string, unknown> | null>(null);
@@ -144,7 +147,12 @@ export default function CorporatePortalPage() {
     notePlaceholder?: string;
     impactDetails?: CriticalImpactDetails;
     requireConfirmWord?: string;
-    onConfirm: (note: string, confirmWord?: string) => Promise<void> | void;
+    allowOptionalProof?: boolean;
+    onConfirm: (
+      note: string,
+      confirmWord?: string,
+      proofFile?: File | null
+    ) => Promise<void> | void;
   } | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -403,13 +411,25 @@ export default function CorporatePortalPage() {
         ? "Setujui Final"
         : "Setujui",
       variant: "primary",
-      onConfirm: async () => {
+      allowOptionalProof: !isFirstStep,
+      onConfirm: async (_note, _word, proofFile) => {
         setConfirmState(null);
-        const res = await fetch(`/api/withdrawals/${id}/review`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "APPROVED" }),
-        });
+        let res: Response;
+        if (proofFile) {
+          const fd = new FormData();
+          fd.append("action", "APPROVED");
+          fd.append("proof", proofFile);
+          res = await fetch(`/api/withdrawals/${id}/review`, {
+            method: "POST",
+            body: fd,
+          });
+        } else {
+          res = await fetch(`/api/withdrawals/${id}/review`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "APPROVED" }),
+          });
+        }
         const d = (await res.json().catch(() => ({}))) as {
           error?: string;
           status?: string;
@@ -715,15 +735,13 @@ export default function CorporatePortalPage() {
                   <div className="text-zinc-600">
                     Sejak:{" "}
                     <span className="font-medium text-zinc-800">
-                      {f.since
-                        ? new Date(f.since).toLocaleString("id-ID", {
-                            day: "2-digit",
-                            month: "short",
-                            year: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })
-                        : "—"}
+                      {formatDateTimeId(f.since, {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
                     </span>
                     {f.actorUsername && (
                       <>
@@ -745,6 +763,28 @@ export default function CorporatePortalPage() {
             </div>
           </div>
         )}
+
+        {/* BANNER KONFIGURASI AWAL (ADMIN/DEVELOPER) */}
+        {(role === "ADMIN_MEMBER" || role === "DEVELOPER") &&
+          (!(overview?.settings as Record<string, string> | undefined)
+            ?.COMPANY_BANK_ACCOUNT ||
+            !process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) && (
+            <StatusBanner
+              tone="info"
+              title="Pengingat Konfigurasi Awal Produksi"
+              description={[
+                !(overview?.settings as Record<string, string> | undefined)
+                  ?.COMPANY_BANK_ACCOUNT
+                  ? "Rekening tujuan deposit perusahaan belum diisi di Pengaturan Pembayaran."
+                  : null,
+                !process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID
+                  ? "Google Login nonaktif (NEXT_PUBLIC_GOOGLE_CLIENT_ID belum diisi)."
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            />
+          )}
 
         {/* CONSULTANT VIEW */}
         {role === "CONSULTANT" ? (
@@ -865,8 +905,8 @@ export default function CorporatePortalPage() {
                         DANA PERUSAHAAN
                       </div>
                       <div className="text-xs text-zinc-300 mt-0.5">
-                        {seg.totalMembers.toLocaleString("id-ID")} member •{" "}
-                        {seg.approvedDepositCount.toLocaleString("id-ID")} deposit disetujui
+                        {formatNumberId(seg.totalMembers)} member •{" "}
+                        {formatNumberId(seg.approvedDepositCount)} deposit disetujui
                       </div>
                     </div>
                     <div
@@ -1081,7 +1121,7 @@ export default function CorporatePortalPage() {
                     </div>
                   </div>
                   <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3">
-                    <div className="text-zinc-500">Sedang Diajukan (Pending)</div>
+                    <div className="text-zinc-500">Menunggu Verifikasi</div>
                     <div className="font-mono text-lg font-bold text-amber-700 mt-0.5 tabular-nums">
                       {rp(devMetrics.developerPendingWd ?? 0)}
                     </div>
@@ -2729,6 +2769,7 @@ export default function CorporatePortalPage() {
           notePlaceholder={confirmState.notePlaceholder}
           impactDetails={confirmState.impactDetails}
           requireConfirmWord={confirmState.requireConfirmWord}
+          allowOptionalProof={confirmState.allowOptionalProof}
           onCancel={() => setConfirmState(null)}
           onConfirm={confirmState.onConfirm}
         />

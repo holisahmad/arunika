@@ -13,7 +13,12 @@ import { StatusBanner } from "@/components/ui/StatusBanner";
 import { BottomSheet } from "@/components/BottomSheet";
 import { formatLedgerBucketLabel } from "@/lib/deposit-invoice";
 import { MATRIX_CONSTANTS } from "@/lib/matrix-math";
-import { formatGatewayStatusLabel, formatWithdrawalSourceLabel } from "@/lib/ui-labels";
+import {
+  formatDateTimeId,
+  formatGatewayStatusLabel,
+  formatRupiahSafe,
+  formatWithdrawalSourceLabel,
+} from "@/lib/ui-labels";
 import {
   formatCooldownEndId,
   isBankCooldownActive,
@@ -51,6 +56,63 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [wdProofModalUrl, setWdProofModalUrl] = useState<string | null>(null);
+
+  function downloadPersonalCsv() {
+    const safeCell = (v: unknown) => {
+      const s = String(v ?? "");
+      const guarded = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${guarded.replace(/"/g, '""')}"`;
+    };
+    const lines = [
+      ["Jenis", "Tanggal", "Sumber/Bucket", "Keterangan", "Gross/Mutasi", "Fee Admin", "Biaya Bank", "Bersih", "Status", "Referensi"]
+        .map(safeCell)
+        .join(","),
+    ];
+    for (const w of data.withdrawals) {
+      lines.push(
+        [
+          "WD",
+          w.createdAt ? new Date(w.createdAt).toISOString() : "",
+          formatSourceLabel(w.sourceType),
+          w.maskedBankLabel || "Rekening",
+          w.grossAmount,
+          w.feeAmount,
+          w.bankFee ?? 0,
+          w.netAmount,
+          wdStatusBadge(w.status).label,
+          w.externalId || w.rejectReason || "-",
+        ]
+          .map(safeCell)
+          .join(",")
+      );
+    }
+    for (const l of data.ledgerEntries || []) {
+      lines.push(
+        [
+          "LEDGER",
+          new Date(l.createdAt).toISOString(),
+          formatLedgerBucketLabel(l.bucket),
+          l.description,
+          l.amount,
+          0,
+          0,
+          l.amount,
+          "Tercatat",
+          l.id,
+        ]
+          .map(safeCell)
+          .join(",")
+      );
+    }
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `riwayat-transaksi-${data.user.username}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   const isConsultant = data.user.role === "CONSULTANT";
   const isDeveloper = data.user.role === "DEVELOPER";
@@ -134,14 +196,14 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
   } else if (cycleReqUnmet) {
     blockReason = cycleReqUnmet;
   } else if (grossPreview < minWd) {
-    blockReason = `Nominal minimal penarikan adalah Rp${minWd.toLocaleString("id-ID")}.`;
+    blockReason = `Nominal minimal penarikan adalah ${formatRupiahSafe(minWd)}.`;
   } else if (grossPreview > sourceBalance) {
     blockReason = `Saldo ${formatSourceLabel(wdSource)} tidak mencukupi.`;
   } else if (
     grossPreview % MATRIX_CONSTANTS.WD_STEP !== 0 &&
     grossPreview !== sourceBalance
   ) {
-    blockReason = `Nominal WD harus kelipatan Rp${MATRIX_CONSTANTS.WD_STEP.toLocaleString("id-ID")} (atau tarik semua saldo).`;
+    blockReason = `Nominal WD harus kelipatan ${formatRupiahSafe(MATRIX_CONSTANTS.WD_STEP)} (atau tarik semua saldo).`;
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -177,20 +239,19 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
             className={inputBaseClass}
           >
             <option value="REFERRAL">
-              Saldo Referral (Rp{refBal.toLocaleString("id-ID")})
+              Saldo Referral ({formatRupiahSafe(refBal)})
             </option>
             <option value="CYCLE">
-              Saldo Siap WD Siklus (Rp{cycleWd.toLocaleString("id-ID")})
+              Saldo Siap WD Siklus ({formatRupiahSafe(cycleWd)})
             </option>
             {isConsultant && (
               <option value="CONSULTANT">
-                Saldo Aktivasi Konsultan (Rp
-                {consultantBal.toLocaleString("id-ID")})
+                Saldo Aktivasi Konsultan ({formatRupiahSafe(consultantBal)})
               </option>
             )}
             {isDeveloper && (
               <option value="DEVELOPER">
-                Saldo Pengembang (Rp{developerBal.toLocaleString("id-ID")})
+                Saldo Pengembang ({formatRupiahSafe(developerBal)})
               </option>
             )}
           </select>
@@ -522,21 +583,53 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
                             · Bersih <MoneyText amount={w.netAmount} />
                           </span>
                         </div>
+                        <div className="text-[11px] text-zinc-500 tabular-nums">
+                          {w.createdAt
+                            ? `Diajukan: ${formatDateTimeId(w.createdAt, {
+                                dateStyle: "short",
+                                timeStyle: "short",
+                              })}`
+                            : "—"}
+                          {(w.gatewayCompletedAt || w.reviewedAt) && (
+                            <>
+                              {" · "}Selesai:{" "}
+                              {formatDateTimeId(
+                                w.gatewayCompletedAt || w.reviewedAt,
+                                {
+                                  dateStyle: "short",
+                                  timeStyle: "short",
+                                }
+                              )}
+                            </>
+                          )}
+                          {w.externalId ? ` · Ref: ${w.externalId.slice(-10)}` : ""}
+                        </div>
                         <div className="flex items-center justify-between gap-2 pt-0.5">
                           <Badge tone={st.tone}>
                             {w.gatewayStatus && w.status === "PENDING"
                               ? formatGatewayStatusLabel(w.gatewayStatus, "WITHDRAWAL")
                               : st.label}
                           </Badge>
-                          <span className="text-[11px] text-zinc-500 truncate">
-                            {w.rejectReason
-                              ? w.rejectReason
-                              : w.status === "APPROVED"
-                              ? "Transfer selesai"
-                              : w.gatewayStatus === "PROCESSING"
-                              ? "Sedang dikirim via gateway"
-                              : "Menunggu verifikasi"}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            {w.transferProofUrl && (
+                              <button
+                                type="button"
+                                onClick={() => setWdProofModalUrl(w.transferProofUrl!)}
+                                className="min-h-[36px] px-2.5 py-1 rounded-lg border border-[#E5E7EB] bg-white text-[11px] font-semibold text-[#991B1B] hover:bg-red-50 transition"
+                              >
+                                Bukti Transfer
+                              </button>
+                            )}
+                            <span className="text-[11px] text-zinc-500 truncate">
+                              {w.rejectReason || w.gatewayFailureReason
+                                ? w.rejectReason || w.gatewayFailureReason
+                                : w.status === "APPROVED"
+                                ? "Transfer selesai"
+                                : w.gatewayStatus === "PROCESSING"
+                                ? "Sedang dikirim via gateway"
+                                : "Menunggu verifikasi"}
+                            </span>
+                          </div>
                         </div>
                       </div>
                     );
@@ -547,12 +640,12 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-[#E5E7EB] text-zinc-500">
-                        <th className="py-2.5 px-3 font-semibold">Sumber</th>
-                        <th className="py-2.5 px-3 font-semibold">Tujuan</th>
+                        <th className="py-2.5 px-3 font-semibold">Tanggal</th>
+                        <th className="py-2.5 px-3 font-semibold">Sumber &amp; Tujuan</th>
                         <th className="py-2.5 px-3 font-semibold">Pengajuan</th>
-                        <th className="py-2.5 px-3 font-semibold">Biaya 10%</th>
+                        <th className="py-2.5 px-3 font-semibold">Admin &amp; Bank</th>
                         <th className="py-2.5 px-3 font-semibold">Bersih</th>
-                        <th className="py-2.5 px-3 font-semibold">Status</th>
+                        <th className="py-2.5 px-3 font-semibold">Status &amp; Bukti</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-100">
@@ -560,31 +653,74 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
                         const st = wdStatusBadge(w.status);
                         return (
                           <tr key={w.id} className="hover:bg-zinc-50/70">
-                            <td className="py-3 px-3 font-medium text-zinc-800">
-                              {formatSourceLabel(w.sourceType)}
+                            <td className="py-3 px-3 text-zinc-600 tabular-nums whitespace-nowrap">
+                              <div>
+                                {formatDateTimeId(w.createdAt, {
+                                  dateStyle: "short",
+                                  timeStyle: "short",
+                                })}
+                              </div>
+                              {(w.gatewayCompletedAt || w.reviewedAt) && (
+                                <div className="text-[11px] text-zinc-400">
+                                  Selesai:{" "}
+                                  {formatDateTimeId(
+                                    w.gatewayCompletedAt || w.reviewedAt,
+                                    {
+                                      dateStyle: "short",
+                                      timeStyle: "short",
+                                    }
+                                  )}
+                                </div>
+                              )}
                             </td>
-                            <td className="py-3 px-3 text-zinc-600 font-mono">
-                              {w.maskedBankLabel ||
-                                (data.bankAccount
-                                  ? `${data.bankAccount.bankName} ${maskAccountNumber(
-                                      data.bankAccount.accountNumber
-                                    )}`
-                                  : "—")}
+                            <td className="py-3 px-3 text-zinc-800">
+                              <div className="font-medium">
+                                {formatSourceLabel(w.sourceType)}
+                              </div>
+                              <div className="text-[11px] text-zinc-500 font-mono">
+                                {w.maskedBankLabel ||
+                                  (data.bankAccount
+                                    ? `${data.bankAccount.bankName} ${maskAccountNumber(
+                                        data.bankAccount.accountNumber
+                                      )}`
+                                    : "—")}
+                              </div>
+                              {w.externalId && (
+                                <div className="text-[11px] text-zinc-500 font-mono">
+                                  Ref: {w.externalId}
+                                </div>
+                              )}
                             </td>
                             <td className="py-3 px-3 text-zinc-700">
                               <MoneyText amount={w.grossAmount} />
                             </td>
-                            <td className="py-3 px-3 text-zinc-500">
-                              <MoneyText amount={w.feeAmount} />
+                            <td className="py-3 px-3 text-zinc-500 font-mono text-[11px]">
+                              <div>Admin <MoneyText amount={w.feeAmount} /></div>
+                              <div>Bank <MoneyText amount={w.bankFee ?? 0} /></div>
                             </td>
                             <td className="py-3 px-3 font-bold text-[#991B1B]">
                               <MoneyText amount={w.netAmount} />
                             </td>
-                            <td className="py-3 px-3 space-y-0.5">
-                              <Badge tone={st.tone}>{st.label}</Badge>
-                              {w.rejectReason && (
+                            <td className="py-3 px-3 space-y-1">
+                              <Badge tone={st.tone}>
+                                {w.gatewayStatus && w.status === "PENDING"
+                                  ? formatGatewayStatusLabel(w.gatewayStatus, "WITHDRAWAL")
+                                  : st.label}
+                              </Badge>
+                              {(w.rejectReason || w.gatewayFailureReason) && (
                                 <div className="text-[11px] text-[#DC2626]">
-                                  {w.rejectReason}
+                                  {w.rejectReason || w.gatewayFailureReason}
+                                </div>
+                              )}
+                              {w.transferProofUrl && (
+                                <div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setWdProofModalUrl(w.transferProofUrl!)}
+                                    className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#E5E7EB] bg-white text-[11px] font-semibold text-[#991B1B] hover:bg-red-50 transition"
+                                  >
+                                    Lihat Bukti Transfer
+                                  </button>
                                 </div>
                               )}
                             </td>
@@ -600,9 +736,18 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
 
           {/* LEDGER TRANSAKSI */}
           <Card padding="lg" className="space-y-4">
-            <h2 className="font-heading text-lg font-bold text-zinc-900">
-              Ledger transaksi
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-heading text-lg font-bold text-zinc-900">
+                Ledger transaksi
+              </h2>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={downloadPersonalCsv}
+              >
+                Unduh CSV
+              </Button>
+            </div>
             {ledgerRows.length === 0 ? (
               <p className="text-xs text-zinc-500">
                 Belum ada catatan mutasi saldo.
@@ -660,6 +805,40 @@ export function WalletTab({ data, onSubmitWd }: WalletTabProps) {
       >
         {renderWdForm("mobile")}
       </BottomSheet>
+
+      {/* MODAL BUKTI TRANSFER WD */}
+      {wdProofModalUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Bukti transfer WD"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setWdProofModalUrl(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-4 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-heading font-bold text-sm text-zinc-900">
+                Bukti Transfer Penarikan Dana (WD)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setWdProofModalUrl(null)}
+                className="min-h-[44px] px-3 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
+              >
+                Tutup
+              </button>
+            </div>
+            <img
+              src={wdProofModalUrl}
+              alt="Bukti transfer WD"
+              className="w-full max-h-[70vh] object-contain rounded-xl border border-zinc-200 bg-zinc-50"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

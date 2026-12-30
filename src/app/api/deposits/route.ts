@@ -62,7 +62,7 @@ export async function GET() {
       gatewayPayCode: true,
       gatewayExpiresAt: true,
       gatewayPaidAt: true,
-      proofImageUrl: isAdmin,
+      proofImageUrl: true,
       proofHash: isAdmin,
       status: true,
       rejectReason: true,
@@ -73,7 +73,13 @@ export async function GET() {
   });
 
   if (!isAdmin) {
-    return NextResponse.json({ deposits });
+    const memberDeposits = deposits.map(({ proofImageUrl, ...rest }) => ({
+      ...rest,
+      proofViewUrl: proofImageUrl
+        ? `/api/deposits/proof/${path.basename(proofImageUrl)}`
+        : null,
+    }));
+    return NextResponse.json({ deposits: memberDeposits });
   }
 
   const riskCtx = await loadQueueRiskContext({

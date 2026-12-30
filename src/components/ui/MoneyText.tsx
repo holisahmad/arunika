@@ -1,9 +1,8 @@
 import React from "react";
+import { formatRupiahSafe } from "@/lib/ui-labels";
 
-export function formatRupiah(amount: number): string {
-  const abs = Math.abs(Math.round(amount));
-  const formatted = new Intl.NumberFormat("id-ID").format(abs);
-  return amount < 0 ? `-Rp${formatted}` : `Rp${formatted}`;
+export function formatRupiah(amount: unknown): string {
+  return formatRupiahSafe(amount);
 }
 
 interface MoneyTextProps {
@@ -17,11 +16,12 @@ export function MoneyText({
   signed = false,
   className = "",
 }: MoneyTextProps) {
-  const prefix = signed && amount > 0 ? "+" : "";
+  const num = typeof amount === "number" ? amount : Number(amount);
+  const prefix = signed && Number.isFinite(num) && num > 0 ? "+" : "";
   return (
     <span className={`font-mono tabular-nums ${className}`}>
       {prefix}
-      {formatRupiah(amount)}
+      {formatRupiah(num)}
     </span>
   );
 }

@@ -2,6 +2,7 @@
 
 import React from "react";
 import { BRAND_CONFIG } from "@/config/brand";
+import { formatRupiahSafe } from "@/lib/ui-labels";
 
 /**
  * Visualisasi QRIS deterministik berbasis payload nominal + kode unik
@@ -77,7 +78,7 @@ export function QrisVisual({
       <div className="text-[11px] text-zinc-500 text-center">
         Scan QRIS menggunakan m-Banking atau e-Wallet (nominal tepat{" "}
         <strong className="font-mono text-brand-700">
-          Rp {amount.toLocaleString("id-ID")}
+          {formatRupiahSafe(amount)}
         </strong>
         )
       </div>

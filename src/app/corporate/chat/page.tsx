@@ -38,6 +38,7 @@ import { ActionToast } from "@/components/ActionToast";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { formatRupiahSafe as formatRp } from "@/lib/ui-labels";
 import { SkeletonCard } from "@/components/ui/SkeletonCard";
 import { StatusBanner } from "@/components/ui/StatusBanner";
 import {
@@ -186,10 +187,6 @@ const CATEGORIES: TicketCategoryValue[] = [
 ];
 
 const PRIORITIES: TicketPriorityValue[] = ["URGENT", "HIGH", "NORMAL", "LOW"];
-
-function formatRp(amount: number) {
-  return `Rp${Math.round(amount).toLocaleString("id-ID")}`;
-}
 
 function formatAge(iso: string) {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -1518,7 +1515,7 @@ export default function CorporateChatWorkspacePage() {
                     activeTicket.status === "PENDING_INTERNAL") &&
                     activeTicket.pendingReason && (
                       <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900">
-                        <strong>Alasan Pending:</strong>{" "}
+                        <strong>Alasan Tertunda:</strong>{" "}
                         {activeTicket.pendingReason}
                         {activeTicket.followUpAt && (
                           <span className="ml-2 font-mono">

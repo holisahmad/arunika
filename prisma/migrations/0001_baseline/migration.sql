@@ -180,6 +180,8 @@ CREATE TABLE "Withdrawal" (
     "gatewayCompletedAt" TIMESTAMP(3),
     "gatewayFailureReason" TEXT,
     "gatewaySummaryJson" TEXT,
+    "transferProofUrl" TEXT,
+    "transferProofHash" TEXT,
     "rejectReason" TEXT,
     "firstCheckedById" TEXT,
     "firstCheckedAt" TIMESTAMP(3),

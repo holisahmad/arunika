@@ -51,6 +51,10 @@ async function main() {
     },
   ];
 
+  const forcePasswordChange =
+    process.env.NODE_ENV === "production" ||
+    process.env.SEED_FORCE_PASSWORD_CHANGE === "true";
+
   for (const u of corporateUsers) {
     const user = await prisma.user.upsert({
       where: { username: u.username },
@@ -58,6 +62,7 @@ async function main() {
       create: {
         ...u,
         passwordHash,
+        mustChangePassword: forcePasswordChange,
         wallet: { create: {} },
       },
     });

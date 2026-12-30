@@ -15,6 +15,36 @@ export function formatRoleLabel(role?: string | null): string {
   return (role && ROLE_LABELS[role]) || "Pengguna";
 }
 
+export function formatRupiahSafe(value: unknown): string {
+  const num = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(num)) return "Rp0";
+  const rounded = Math.round(num);
+  const absFormatted = Math.abs(rounded).toLocaleString("id-ID");
+  return rounded < 0 ? `-Rp${absFormatted}` : `Rp${absFormatted}`;
+}
+
+export function formatNumberId(value: unknown): string {
+  const num = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(num)) return "0";
+  return Math.round(num).toLocaleString("id-ID");
+}
+
+export function formatDateTimeId(
+  value: Date | string | null | undefined,
+  options: Intl.DateTimeFormatOptions = {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }
+): string {
+  if (!value) return "—";
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("id-ID", options);
+}
+
 export const CYCLE_STATUS_OPTIONS = [
   { key: "REGISTERED_UNPAID", label: "Terdaftar Belum Bayar" },
   { key: "STAGE_1_ACTIVE", label: "Siklus Tahap 1 Aktif" },

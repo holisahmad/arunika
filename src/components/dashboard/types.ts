@@ -105,16 +105,20 @@ export interface DashboardData {
   deposits: Array<{
     id: string;
     cycleNumber?: number;
+    baseAmount?: number;
+    activationFee?: number;
     bankFee?: number;
     uniqueCode?: number;
     totalAmount: number;
     paymentMethod?: string;
     provider?: string | null;
+    externalId?: string | null;
     gatewayStatus?: string | null;
     gatewayBankCode?: string | null;
     gatewayPayCode?: string | null;
     gatewayExpiresAt?: string | null;
     gatewayPaidAt?: string | null;
+    proofViewUrl?: string | null;
     status: string;
     rejectReason: string | null;
     createdAt: string;
@@ -130,9 +134,11 @@ export interface DashboardData {
     maskedBankLabel?: string;
     status: string;
     provider?: string | null;
+    externalId?: string | null;
     gatewayStatus?: string | null;
     gatewayFailureReason?: string | null;
     gatewayCompletedAt?: string | null;
+    transferProofUrl?: string | null;
     rejectReason: string | null;
     createdAt?: string;
     reviewedAt?: string | null;

@@ -289,6 +289,8 @@ model Withdrawal {
   gatewayCompletedAt   DateTime?
   gatewayFailureReason String?
   gatewaySummaryJson   String?
+  transferProofUrl     String?
+  transferProofHash    String?
   rejectReason         String?
   firstCheckedById     String?
   firstCheckedBy       User?            @relation("WithdrawalFirstChecker", fields: [firstCheckedById], references: [id])

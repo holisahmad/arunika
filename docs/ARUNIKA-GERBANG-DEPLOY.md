@@ -135,12 +135,12 @@ Go-live hanya bila semua ini benar:
 - [ ] Domain HTTPS final aktif.
 - [ ] Environment produksi lengkap dan build memakai domain final.
 - [ ] Database termigrasi dan backup restore terverifikasi.
-- [ ] Storage eBook tersalin dan PDF asli tidak publik.
-- [ ] Akun korporat produksi baru siap.
+- [ ] Storage eBook & bukti transaksi (`storage/proofs/`, `storage/wd-proofs/`) tersalin dan PDF asli tidak publik.
+- [ ] Akun korporat produksi baru siap (di produksi, `db:seed` otomatis menyetel `mustChangePassword: true` pada akun korporat baru).
 - [ ] Rekening/QRIS resmi terkunci.
 - [ ] Dua starter aktif dan izin bagikan eBook diputuskan.
 - [ ] Monitoring health, alert, log rotation, dan backup terenkripsi (`scripts/backup-arunika.mjs`) aktif.
-- [ ] SOP Snapshot Kas Bank Riil, pemantauan Worker Member Promosi, & status Email Adapter diverifikasi.
+- [ ] SOP Snapshot Kas Bank Riil, pemantauan Worker Member Promosi, & status Email Adapter diverifikasi (rujuk `docs/ARUNIKA-RUNBOOK-OPERASIONAL.md`).
 - [ ] Maker-checker WD minimal Rp2.000.000 diuji dengan dua akun pemeriksa berbeda.
 - [ ] Smoke test publik, member, dan korporat lolos.
 - [ ] Penanggung jawab pantauan awal dan prosedur freeze/rollback disepakati.

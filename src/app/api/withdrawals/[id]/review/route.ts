@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import fs from "node:fs";
+import path from "node:path";
 import { UserRole } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -8,11 +10,17 @@ import {
   reviewWithdrawal,
 } from "@/lib/wallet-service";
 import { recordAuditLog } from "@/lib/audit";
-import { evaluateWithdrawalApprovalStep } from "@/lib/anti-fraud";
+import {
+  computeProofSha256,
+  evaluateWithdrawalApprovalStep,
+} from "@/lib/anti-fraud";
+import { sanitizeAndCompressToWebp } from "@/lib/file-security";
 import {
   createGatewayDisbursement,
   getGatewayRuntimeConfig,
 } from "@/lib/payment-gateway";
+
+const WD_PROOF_DIR = path.resolve("storage/wd-proofs");
 
 const reviewSchema = z.object({
   action: z.enum(["APPROVED", "REJECTED"]),
@@ -37,14 +45,57 @@ export async function POST(
   }
 
   const { id } = await context.params;
+  let savedProofPath: string | null = null;
   try {
-    const body = await request.json();
-    const parsed = reviewSchema.safeParse(body);
+    let rawAction: unknown;
+    let rawRejectReason: unknown;
+    let rawNote: unknown;
+    let proofFile: File | null = null;
+
+    const ct = request.headers.get("content-type") || "";
+    if (ct.includes("multipart/form-data")) {
+      const form = await request.formData();
+      rawAction = form.get("action");
+      rawRejectReason = form.get("rejectReason") || undefined;
+      rawNote = form.get("note") || undefined;
+      const f = form.get("proof");
+      if (f instanceof File && f.size > 0) proofFile = f;
+    } else {
+      const body = await request.json();
+      rawAction = body?.action;
+      rawRejectReason = body?.rejectReason;
+      rawNote = body?.note;
+    }
+
+    const parsed = reviewSchema.safeParse({
+      action: rawAction,
+      rejectReason: rawRejectReason,
+      note: rawNote,
+    });
     if (!parsed.success) {
       return NextResponse.json(
         { error: "Input review tidak valid." },
         { status: 400 }
       );
+    }
+
+    let transferProofUrl: string | undefined;
+    let transferProofHash: string | undefined;
+    if (proofFile && parsed.data.action === "APPROVED") {
+      if (proofFile.size > 5 * 1024 * 1024) {
+        return NextResponse.json(
+          { error: "Ukuran bukti transfer maksimal 5 MB." },
+          { status: 400 }
+        );
+      }
+      const rawBuf = Buffer.from(await proofFile.arrayBuffer());
+      const webpBuf = await sanitizeAndCompressToWebp(rawBuf);
+      transferProofHash = computeProofSha256(webpBuf);
+      await fs.promises.mkdir(WD_PROOF_DIR, { recursive: true });
+      const fileName = `wd-proof-${id}-${Date.now()}.webp`;
+      savedProofPath = path.join(WD_PROOF_DIR, fileName);
+      await fs.promises.writeFile(savedProofPath, webpBuf);
+      transferProofUrl = `/api/withdrawals/proof/${fileName}`;
     }
 
     const wd = await prisma.withdrawal.findUnique({
@@ -147,6 +198,16 @@ export async function POST(
       parsed.data.note
     );
 
+    if (transferProofUrl && res.status === "APPROVED") {
+      await prisma.withdrawal.update({
+        where: { id },
+        data: { transferProofUrl, transferProofHash },
+      });
+    } else if (savedProofPath && fs.existsSync(savedProofPath)) {
+      await fs.promises.unlink(savedProofPath).catch(() => null);
+      savedProofPath = null;
+    }
+
     await recordAuditLog({
       actorId: auth.session.userId,
       action:
@@ -160,11 +221,16 @@ export async function POST(
         withdrawalId: id,
         note: parsed.data.note?.trim() || undefined,
         rejectReason: parsed.data.rejectReason?.trim() || undefined,
+        hasTransferProof: Boolean(transferProofUrl),
+        transferProofHash: transferProofHash || undefined,
       },
     });
 
     return NextResponse.json({ ok: true, ...res });
   } catch (err) {
+    if (savedProofPath && fs.existsSync(savedProofPath)) {
+      await fs.promises.unlink(savedProofPath).catch(() => null);
+    }
     const msg =
       err instanceof Error ? err.message : "Gagal memproses review WD.";
     return NextResponse.json({ error: msg }, { status: 400 });

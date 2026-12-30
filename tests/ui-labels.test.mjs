@@ -4,10 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   formatCycleStatusLabel,
+  formatDateTimeId,
   formatDepositStatusLabel,
   formatLedgerBucketLabel,
+  formatNumberId,
   formatPaymentMethodLabel,
   formatRoleLabel,
+  formatRupiahSafe,
   formatSystemControlLabel,
   formatTicketCategoryLabel,
   formatTicketPriorityLabel,
@@ -94,4 +97,39 @@ test("UI TSX files do not render raw enum interpolations in JSX text", () => {
       );
     }
   }
+});
+
+test("formatRupiahSafe handles NaN, undefined, null, Infinity safely and promo uses totalEstimatedCost", () => {
+  assert.equal(formatRupiahSafe(undefined), "Rp0");
+  assert.equal(formatRupiahSafe(null), "Rp0");
+  assert.equal(formatRupiahSafe(Number.NaN), "Rp0");
+  assert.equal(formatRupiahSafe(Number.POSITIVE_INFINITY), "Rp0");
+  assert.equal(formatRupiahSafe(555000), "Rp555.000");
+  assert.equal(formatRupiahSafe(-125000), "-Rp125.000");
+
+  assert.equal(formatNumberId(Number.NaN), "0");
+  assert.equal(formatNumberId(1250), "1.250");
+  assert.equal(formatDateTimeId(null), "—");
+  assert.equal(formatDateTimeId("invalid-date"), "—");
+  assert.notEqual(formatDateTimeId("2026-12-30T08:00:00.000Z"), "—");
+
+  const moneyText = fs.readFileSync(path.resolve("src/components/ui/MoneyText.tsx"), "utf8");
+  assert.match(moneyText, /formatRupiahSafe/);
+
+  const promoPage = fs.readFileSync(path.resolve("src/app/corporate/promo/page.tsx"), "utf8");
+  assert.equal(promoPage.includes("requestedEstimatedCost"), false);
+  assert.match(promoPage, /budget\.totalEstimatedCost/);
+
+  const wdProofApi = fs.readFileSync(
+    path.resolve("src/app/api/withdrawals/proof/[file]/route.ts"),
+    "utf8"
+  );
+  assert.match(wdProofApi, /status:\s*401/);
+  assert.match(wdProofApi, /status:\s*403/);
+  assert.match(wdProofApi, /userId:\s*session\.userId/);
+
+  const seedScript = fs.readFileSync(path.resolve("scripts/seed.mjs"), "utf8");
+  assert.match(seedScript, /mustChangePassword:\s*forcePasswordChange/);
+  const simScript = fs.readFileSync(path.resolve("scripts/simulate-operations.mjs"), "utf8");
+  assert.match(simScript, /NODE_ENV === "production"/);
 });

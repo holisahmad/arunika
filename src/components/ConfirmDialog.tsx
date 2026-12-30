@@ -19,9 +19,14 @@ export interface ConfirmDialogProps {
     inFlight: string;
   };
   requireConfirmWord?: string;
+  allowOptionalProof?: boolean;
   closeOnBackdrop?: boolean;
   onCancel: () => void;
-  onConfirm: (note: string, confirmWord?: string) => void | Promise<void>;
+  onConfirm: (
+    note: string,
+    confirmWord?: string,
+    proofFile?: File | null
+  ) => void | Promise<void>;
 }
 
 export function ConfirmDialog({
@@ -35,12 +40,14 @@ export function ConfirmDialog({
   notePlaceholder = "Tulis alasan tindakan ini...",
   impactDetails,
   requireConfirmWord,
+  allowOptionalProof = false,
   closeOnBackdrop = false,
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
   const [note, setNote] = useState("");
   const [typedWord, setTypedWord] = useState("");
+  const [proofFile, setProofFile] = useState<File | null>(null);
   const [err, setErr] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const titleId = useId();
@@ -50,6 +57,7 @@ export function ConfirmDialog({
     if (open) {
       setNote("");
       setTypedWord("");
+      setProofFile(null);
       setErr("");
       setSubmitting(false);
     }
@@ -73,7 +81,11 @@ export function ConfirmDialog({
     }
     setSubmitting(true);
     try {
-      await onConfirm(note.trim(), requireConfirmWord ? typedWord.trim() : undefined);
+      await onConfirm(
+        note.trim(),
+        requireConfirmWord ? typedWord.trim() : undefined,
+        allowOptionalProof ? proofFile : undefined
+      );
     } finally {
       setSubmitting(false);
     }
@@ -188,6 +200,29 @@ export function ConfirmDialog({
                 }}
                 placeholder={`Ketik ${requireConfirmWord}`}
                 className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-red-300 font-mono text-xs font-bold text-red-900 focus:ring-2 focus:ring-[#DC2626] focus:outline-none disabled:bg-zinc-50"
+              />
+            </div>
+          )}
+
+          {allowOptionalProof && (
+            <div>
+              <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                Bukti Transfer WD (Opsional, JPG/PNG/WebP maks. 5 MB)
+              </label>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                disabled={submitting}
+                onChange={(e) => {
+                  const f = e.target.files?.[0] || null;
+                  if (f && f.size > 5 * 1024 * 1024) {
+                    setErr("Ukuran bukti transfer maksimal 5 MB.");
+                    return;
+                  }
+                  setErr("");
+                  setProofFile(f);
+                }}
+                className="w-full text-xs text-zinc-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border file:border-zinc-200 file:text-xs file:font-semibold file:bg-zinc-50 file:text-zinc-800 hover:file:bg-zinc-100"
               />
             </div>
           )}

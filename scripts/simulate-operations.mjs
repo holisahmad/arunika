@@ -28,6 +28,11 @@ const CITIES = [
 ];
 
 async function run() {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "scripts/simulate-operations.mjs (sim_m*) dilarang dijalankan pada environment production."
+    );
+  }
   console.log("=== SIMULASI OPERASIONAL & KEUANGAN ARUNIKA (35 MEMBER) ===");
 
   // 1. Pastikan 4 Akun Perusahaan tersedia

@@ -10,6 +10,7 @@ import { SlotProgress } from "@/components/ui/SlotProgress";
 import { StatusBanner } from "@/components/ui/StatusBanner";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { CopyButton } from "@/components/ui/CopyButton";
+import { formatDateTimeId } from "@/lib/ui-labels";
 import {
   CYCLE_STATUS_OPTIONS,
   formatCycleStatusId,
@@ -69,13 +70,7 @@ export function NetworkTab({ data, landingUrl }: NetworkTabProps) {
 
   const queueNum = stageSlot?.queueSeq ? `#${stageSlot.queueSeq}` : "#—";
   const qualifiedTime = stageSlot?.qualifiedAt
-    ? new Date(stageSlot.qualifiedAt).toLocaleString("id-ID", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
+    ? formatDateTimeId(stageSlot.qualifiedAt)
     : "Menunggu aktivasi tahap";
 
   const isStageLocked =

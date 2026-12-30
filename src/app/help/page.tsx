@@ -498,7 +498,7 @@ export default function HelpCenterPage() {
                           (activeT.status === "PENDING_MEMBER" ||
                             activeT.status === "PENDING_INTERNAL") && (
                             <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900">
-                              <strong>Info Pending:</strong>{" "}
+                              <strong>Info Antrean:</strong>{" "}
                               {activeT.pendingReason}
                             </div>
                           )}

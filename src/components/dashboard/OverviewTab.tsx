@@ -11,6 +11,7 @@ import { SlotProgress } from "@/components/ui/SlotProgress";
 import { StatusBanner } from "@/components/ui/StatusBanner";
 import { DashboardBannerSlider } from "@/components/DashboardBannerSlider";
 import { computeWalletSummary } from "@/lib/dashboard-helpers";
+import { formatDateTimeId } from "@/lib/ui-labels";
 import {
   buildMemberJourneySummary,
   buildOnboardingChecklist,
@@ -138,16 +139,7 @@ export function OverviewTab({
   ).map((act) => ({
     id: act.id,
     title: act.title,
-    time:
-      act.ts > 0
-        ? new Date(act.createdAt).toLocaleString("id-ID", {
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-          })
-        : "Terbaru",
+    time: act.ts > 0 ? formatDateTimeId(act.createdAt) : "Terbaru",
   }));
 
   const lastRead = data.readLogs?.[0] ?? null;

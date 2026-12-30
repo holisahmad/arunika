@@ -13,11 +13,8 @@ import {
   formatCycleStatusLabel,
   formatLedgerBucketLabel,
   formatRoleLabel,
+  formatRupiahSafe as rp,
 } from "@/lib/ui-labels";
-
-function rp(n: number): string {
-  return `Rp${Math.round(n).toLocaleString("id-ID")}`;
-}
 
 interface BudgetContext {
   companyGrossInflow: number;
@@ -33,7 +30,7 @@ interface BudgetContext {
   perAccountCost: number;
   maxRecommendedAccounts: number;
   requestedCount: number;
-  requestedEstimatedCost: number;
+  totalEstimatedCost: number;
   withinBudget: boolean;
 }
 
@@ -456,12 +453,12 @@ export default function CorporatePromoPage() {
       }
       setToast({
         message: data.requiresSecondApproval
-          ? `Pengajuan WD batch ${batch.code} (Rp${Number(
+          ? `Pengajuan WD batch ${batch.code} (${rp(
               data.withdrawal?.grossAmount ?? 0
-            ).toLocaleString("id-ID")}) menunggu persetujuan kedua.`
-          : `WD batch ${batch.code} selesai: bersih Rp${Number(
+            )}) menunggu persetujuan kedua.`
+          : `WD batch ${batch.code} selesai: bersih ${rp(
               data.withdrawal?.netAmount ?? 0
-            ).toLocaleString("id-ID")} dikreditkan ke Saldo Pengembang.`,
+            )} dikreditkan ke Saldo Pengembang.`,
         tone: "success",
       });
       await fetchPromoData();
@@ -490,9 +487,9 @@ export default function CorporatePromoPage() {
         );
       }
       setToast({
-        message: `WD batch promosi disetujui. Bersih Rp${Number(
+        message: `WD batch promosi disetujui. Bersih ${rp(
           data.withdrawal?.netAmount ?? 0
-        ).toLocaleString("id-ID")} masuk Saldo Pengembang.`,
+        )} masuk Saldo Pengembang.`,
         tone: "success",
       });
       await fetchPromoData();
@@ -624,7 +621,7 @@ export default function CorporatePromoPage() {
                       Estimasi Biaya Batch
                     </div>
                     <div className="font-mono text-lg font-extrabold text-white mt-1 tabular-nums">
-                      {rp(budget.requestedEstimatedCost)}
+                      {rp(budget.totalEstimatedCost)}
                     </div>
                     <div className="text-[11px] text-zinc-400 mt-0.5">
                       {rp(budget.perAccountCost)} / akun (estimasi)
@@ -675,7 +672,7 @@ export default function CorporatePromoPage() {
                           akun per sub-batch) dan diproses berurutan oleh worker.
                         </p>
                       )}
-                      {budget.requestedEstimatedCost >= 2_000_000 && (
+                      {budget.totalEstimatedCost >= 2_000_000 && (
                         <p className="text-xs text-amber-300">
                           Nominal batch Rp2.000.000 ke atas memerlukan
                           persetujuan kedua dari admin/pengembang lain sebelum
@@ -685,9 +682,9 @@ export default function CorporatePromoPage() {
                       {fifoDominance && fifoDominance.promoSharePct >= 30 && (
                         <p className="text-xs text-amber-200">
                           Peringatan antrean FIFO: Posisi promosi saat ini
-                          mengisi {fifoDominance.promoSharePct}% slot Tahap 1
+                          mengisi {fifoDominance.promoSharePct}% posisi Tahap 1
                           yang belum penuh ({fifoDominance.promoStage1OpenSlots}{" "}
-                          dari {fifoDominance.totalStage1OpenSlots} slot).
+                          dari {fifoDominance.totalStage1OpenSlots} posisi).
                           Pertimbangkan jeda agar antrean member organik tetap
                           seimbang.
                         </p>

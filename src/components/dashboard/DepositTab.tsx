@@ -10,7 +10,13 @@ import { CopyButton } from "@/components/ui/CopyButton";
 import { StatusBanner } from "@/components/ui/StatusBanner";
 import { BottomSheet } from "@/components/BottomSheet";
 import { DepositInvoice } from "@/lib/deposit-invoice";
-import { formatGatewayStatusLabel, formatPaymentMethodLabel } from "@/lib/ui-labels";
+import {
+  formatDateTimeId,
+  formatDepositStatusLabel,
+  formatGatewayStatusLabel,
+  formatPaymentMethodLabel,
+  formatRupiahSafe,
+} from "@/lib/ui-labels";
 import { DashboardData } from "./types";
 
 interface CompanyPaymentInfo {
@@ -74,6 +80,29 @@ export function DepositTab({
   const [submitting, setSubmitting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [mobileUploadOpen, setMobileUploadOpen] = useState(false);
+  const [historyItems, setHistoryItems] = useState<DashboardData["deposits"]>(
+    data.deposits
+  );
+  const [proofModalUrl, setProofModalUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    setHistoryItems(data.deposits);
+  }, [data.deposits]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/deposits", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d && Array.isArray(d.deposits)) {
+          setHistoryItems(d.deposits);
+        }
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, [data.deposits.length]);
 
   const uniqueCode = invoice?.uniqueCode ?? 0;
   const bankFee = invoice?.bankFee ?? gatewayConfig?.depositBankFee ?? 5000;
@@ -308,13 +337,7 @@ export function DepositTab({
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 tabular-nums">
               <span>
-                {new Date(latestDeposit.createdAt).toLocaleString("id-ID", {
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
+                {formatDateTimeId(latestDeposit.createdAt)}
               </span>
               <span>·</span>
               <span>Siklus #{latestDeposit.cycleNumber ?? 1}</span>
@@ -350,7 +373,7 @@ export function DepositTab({
                   {latestDeposit.gatewayExpiresAt && (
                     <div className="text-[11px] text-zinc-300 font-mono">
                       Berlaku s.d.{" "}
-                      {new Date(latestDeposit.gatewayExpiresAt).toLocaleString("id-ID", {
+                      {formatDateTimeId(latestDeposit.gatewayExpiresAt, {
                         day: "numeric",
                         month: "short",
                         hour: "2-digit",
@@ -424,8 +447,8 @@ export function DepositTab({
             )}
             <div className="text-xs text-zinc-700 leading-relaxed">
               {latestDeposit.status === "APPROVED"
-                ? `Deposit sebesar Rp${latestDeposit.totalAmount.toLocaleString(
-                    "id-ID"
+                ? `Deposit sebesar ${formatRupiahSafe(
+                    latestDeposit.totalAmount
                   )} telah disetujui. Akun aktif dan masuk FIFO sesuai waktu konfirmasi.`
                 : latestDeposit.status === "REJECTED"
                 ? `Alasan penolakan: ${
@@ -755,6 +778,168 @@ export function DepositTab({
         </div>
       )}
 
+      {/* RIWAYAT DEPOSIT LINTAS SIKLUS */}
+      <Card padding="lg" className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="font-heading text-lg font-bold text-zinc-900">
+              Riwayat Deposit
+            </h2>
+            <p className="text-xs text-zinc-500">
+              Menampilkan seluruh pengajuan deposit Anda lintas siklus (terbaru di atas).
+            </p>
+          </div>
+          <span className="text-xs text-zinc-500 tabular-nums">
+            {historyItems.length} transaksi
+          </span>
+        </div>
+
+        {historyItems.length === 0 ? (
+          <p className="text-xs text-zinc-500">
+            Belum ada riwayat deposit tercatat.
+          </p>
+        ) : (
+          <>
+            <div className="space-y-2.5 md:hidden">
+              {historyItems.map((dep) => {
+                const badgeTone =
+                  dep.status === "APPROVED"
+                    ? "aktif"
+                    : dep.status === "REJECTED"
+                    ? "ditolak"
+                    : "menunggu";
+                return (
+                  <div
+                    key={dep.id}
+                    className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E5E7EB] space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-zinc-900">
+                        Siklus {dep.cycleNumber ?? 1} ·{" "}
+                        {formatPaymentMethodLabel(dep.paymentMethod)}
+                      </span>
+                      <MoneyText
+                        amount={dep.totalAmount}
+                        className="text-sm font-extrabold text-zinc-900"
+                      />
+                    </div>
+                    <div className="text-[11px] text-zinc-500 tabular-nums">
+                      {formatDateTimeId(dep.createdAt, {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })}
+                      {dep.externalId ? ` · Ref: ${dep.externalId.slice(-10)}` : ""}
+                    </div>
+                    <div className="text-[11px] text-zinc-600 font-mono tabular-nums">
+                      Pokok {formatRupiahSafe(dep.baseAmount ?? 500000)} + Aktivasi{" "}
+                      {formatRupiahSafe(dep.activationFee ?? 50000)} + Bank{" "}
+                      {formatRupiahSafe(dep.bankFee ?? 0)} + Unik {dep.uniqueCode ?? 0}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <Badge tone={badgeTone}>
+                        {formatDepositStatusLabel(dep.status)}
+                      </Badge>
+                      {dep.proofViewUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setProofModalUrl(dep.proofViewUrl!)}
+                          className="min-h-[36px] px-3 py-1 rounded-lg border border-[#E5E7EB] bg-white text-xs font-semibold text-[#991B1B] hover:bg-red-50 transition"
+                        >
+                          Lihat Bukti
+                        </button>
+                      )}
+                    </div>
+                    {dep.rejectReason && (
+                      <div className="text-[11px] text-[#DC2626]">
+                        Alasan tolak: {dep.rejectReason}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#E5E7EB] text-zinc-500">
+                    <th className="py-2.5 px-3 font-semibold">Tanggal</th>
+                    <th className="py-2.5 px-3 font-semibold">Siklus &amp; Metode</th>
+                    <th className="py-2.5 px-3 font-semibold">Rincian Komponen</th>
+                    <th className="py-2.5 px-3 font-semibold">Total</th>
+                    <th className="py-2.5 px-3 font-semibold">Status</th>
+                    <th className="py-2.5 px-3 font-semibold">Bukti</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {historyItems.map((dep) => {
+                    const badgeTone =
+                      dep.status === "APPROVED"
+                        ? "aktif"
+                        : dep.status === "REJECTED"
+                        ? "ditolak"
+                        : "menunggu";
+                    return (
+                      <tr key={dep.id} className="hover:bg-zinc-50/70">
+                        <td className="py-3 px-3 text-zinc-600 tabular-nums whitespace-nowrap">
+                          {formatDateTimeId(dep.createdAt, {
+                            dateStyle: "short",
+                            timeStyle: "short",
+                          })}
+                        </td>
+                        <td className="py-3 px-3 text-zinc-800">
+                          <div className="font-semibold">
+                            Siklus {dep.cycleNumber ?? 1} ·{" "}
+                            {formatPaymentMethodLabel(dep.paymentMethod)}
+                          </div>
+                          {dep.externalId && (
+                            <div className="text-[11px] font-mono text-zinc-500">
+                              Ref: {dep.externalId}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-zinc-600 font-mono text-[11px]">
+                          Pokok {formatRupiahSafe(dep.baseAmount ?? 500000)} +
+                          Akt {formatRupiahSafe(dep.activationFee ?? 50000)} +
+                          Bank {formatRupiahSafe(dep.bankFee ?? 0)} + Unik{" "}
+                          {dep.uniqueCode ?? 0}
+                        </td>
+                        <td className="py-3 px-3 font-bold text-zinc-900">
+                          <MoneyText amount={dep.totalAmount} />
+                        </td>
+                        <td className="py-3 px-3 space-y-0.5">
+                          <Badge tone={badgeTone}>
+                            {formatDepositStatusLabel(dep.status)}
+                          </Badge>
+                          {dep.rejectReason && (
+                            <div className="text-[11px] text-[#DC2626]">
+                              {dep.rejectReason}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3">
+                          {dep.proofViewUrl ? (
+                            <button
+                              type="button"
+                              onClick={() => setProofModalUrl(dep.proofViewUrl!)}
+                              className="min-h-[36px] px-3 py-1 rounded-lg border border-[#E5E7EB] bg-white text-xs font-semibold text-[#991B1B] hover:bg-red-50 transition"
+                            >
+                              Lihat Bukti
+                            </button>
+                          ) : (
+                            <span className="text-zinc-400">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </Card>
+
       {/* BANTUAN ADMIN */}
       <Card padding="lg" className={`${needsDeposit ? "md:hidden" : ""} space-y-3`}>
         <h3 className="font-heading text-base font-bold text-zinc-900">
@@ -779,6 +964,40 @@ export function DepositTab({
       >
         {uploadFormContent}
       </BottomSheet>
+
+      {/* MODAL BUKTI DEPOSIT */}
+      {proofModalUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Bukti transfer deposit"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setProofModalUrl(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-4 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-heading font-bold text-sm text-zinc-900">
+                Bukti Transfer Deposit
+              </h3>
+              <button
+                type="button"
+                onClick={() => setProofModalUrl(null)}
+                className="min-h-[44px] px-3 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
+              >
+                Tutup
+              </button>
+            </div>
+            <img
+              src={proofModalUrl}
+              alt="Bukti transfer deposit"
+              className="w-full max-h-[70vh] object-contain rounded-xl border border-zinc-200 bg-zinc-50"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

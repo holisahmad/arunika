@@ -25,7 +25,12 @@ import { SkeletonCard } from "@/components/ui/SkeletonCard";
 import { StatusBanner } from "@/components/ui/StatusBanner";
 import { normalizeUserErrorMessage } from "@/lib/error-messages";
 import { FinancePeriod } from "@/lib/finance-helpers";
-import { formatRoleLabel, formatWithdrawalSourceLabel } from "@/lib/ui-labels";
+import {
+  formatRoleLabel,
+  formatDateTimeId,
+  formatRupiahSafe as rp,
+  formatWithdrawalSourceLabel,
+} from "@/lib/ui-labels";
 
 interface QueueItem {
   kind: "DEPOSIT" | "WITHDRAWAL";
@@ -138,8 +143,6 @@ interface FinancePayload {
     totalItems: number;
   };
 }
-
-const rp = (n: number) => `Rp${Math.round(n).toLocaleString("id-ID")}`;
 
 export default function CorporateFinancePage() {
   const [data, setData] = useState<FinancePayload | null>(null);
@@ -532,8 +535,9 @@ export default function CorporateFinancePage() {
               <MoneyText amount={data.summary.periodInflow} />
             </div>
             <p className="text-[11px] text-zinc-400">
-              {data.summary.depositApprovedCount} deposit disetujui · bagian fee
-              perusahaan {rp(data.summary.companyWdFeeShare)}
+              {data.role === "COMPANY_MAIN"
+                ? `${data.summary.depositApprovedCount} deposit pokok disetujui + bagian fee WD perusahaan (${rp(data.summary.companyWdFeeShare)})`
+                : `${data.summary.depositApprovedCount} deposit disetujui (termasuk aktivasi, bank, & kode unik)`}
             </p>
           </DarkCard>
 
@@ -544,9 +548,9 @@ export default function CorporateFinancePage() {
           />
 
           <StatCard
-            label="Selisih Bersih Periode"
+            label="Arus Kas Bersih Periode"
             value={<MoneyText amount={data.summary.periodNetCashflow} />}
-            subtitle="Arus masuk dikurangi WD bersih keluar"
+            subtitle="Arus masuk dikurangi WD bersih keluar (bukan laba/rugi & bukan saldo kas)"
           />
 
           <StatCard
@@ -633,7 +637,7 @@ export default function CorporateFinancePage() {
                   )}
                   {ch.promoQueue.isWarning && (
                     <div>
-                      Porsi posisi promosi Tahap 1 mencapai {ch.promoQueue.sharePct}% ({ch.promoQueue.promoOpenSlots}/{ch.promoQueue.totalOpenSlots} slot terbuka). Beri jeda batch promosi agar antrean organik seimbang.
+                      Porsi posisi promosi Tahap 1 mencapai {ch.promoQueue.sharePct}% ({ch.promoQueue.promoOpenSlots}/{ch.promoQueue.totalOpenSlots} posisi terbuka). Beri jeda batch promosi agar antrean organik seimbang.
                     </div>
                   )}
                 </div>
@@ -1043,13 +1047,7 @@ export default function CorporateFinancePage() {
                         <div className="text-xs text-zinc-500 mt-0.5">
                           {srcLabel}
                           {item.maskedBankLabel ? ` · ${item.maskedBankLabel}` : ""} ·{" "}
-                          {new Date(item.createdAt).toLocaleString("id-ID", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
+                          {formatDateTimeId(item.createdAt)}
                         </div>
                       </div>
 
