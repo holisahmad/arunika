@@ -37,6 +37,8 @@ import { formatRoleLabel } from "@/lib/ui-labels";
 interface MarketingPayload {
   user: {
     username: string;
+    manualLoginId?: string | null;
+    hasFinalUsername?: boolean;
     fullName: string;
     role: string;
     city: string;
@@ -191,11 +193,15 @@ export default function MarketingPage() {
     );
   }
 
-  const referralUrl = `${origin}/r/${data.user.username}`;
+  const hasFinalUsername = data.user.hasFinalUsername !== false;
+  const referralUrl = hasFinalUsername ? `${origin}/r/${data.user.username}` : "";
+  const templateLinkFallback = hasFinalUsername
+    ? referralUrl
+    : "[Buat username dulu di Profil -> Metode Login]";
   const templates = buildMarketingTemplates({
     fullName: data.user.fullName,
-    username: data.user.username,
-    referralUrl,
+    username: hasFinalUsername ? data.user.username : undefined,
+    referralUrl: templateLinkFallback,
   });
   const currentSlide = PRESENTATION_SLIDES[slideIdx] || PRESENTATION_SLIDES[0];
 
@@ -481,7 +487,9 @@ export default function MarketingPage() {
                   </h2>
                 </div>
                 <div className="text-xs text-zinc-600 font-mono">
-                  {referralUrl}
+                  {hasFinalUsername
+                    ? referralUrl
+                    : `Kode referral: ${data.user.referralCode}`}
                 </div>
               </div>
 
@@ -557,6 +565,21 @@ export default function MarketingPage() {
         {/* TAB 3: TEMPLATE & JAWABAN KEBERATAN */}
         {activeTab === "templates" && (
           <div className="space-y-5">
+            {!hasFinalUsername && (
+              <StatusBanner
+                tone="warning"
+                title="Link referral username belum dibuat"
+                description={`Template di bawah belum berisi link /r/username karena Anda belum membuat akun manual opsional username@myfifoglobal.com. Buat username di Profil → Metode Login agar tombol bagikan WhatsApp aktif. Kode referral lama (${data.user.referralCode}) tetap bekerja.`}
+                action={
+                  <Link
+                    href="/dashboard?tab=profile"
+                    className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-xl bg-white border border-amber-300 text-amber-900 text-xs font-semibold hover:bg-amber-50 transition"
+                  >
+                    Buat Username
+                  </Link>
+                }
+              />
+            )}
             <div className="grid md:grid-cols-2 gap-4">
               {templates.map((tpl) => (
                 <Card key={tpl.id} padding="lg" className="space-y-3 flex flex-col justify-between">
@@ -572,25 +595,37 @@ export default function MarketingPage() {
                     </pre>
                   </div>
                   <div className="flex flex-wrap gap-2 pt-1">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() =>
-                        void copyText(tpl.body, `Template "${tpl.title}" disalin.`)
-                      }
-                    >
-                      <Copy className="w-4 h-4" />
-                      Salin Teks
-                    </Button>
-                    <a
-                      href={buildWhatsAppShareUrl(tpl.body)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                      Buka di WhatsApp
-                    </a>
+                    {hasFinalUsername ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            void copyText(
+                              tpl.body,
+                              `Template "${tpl.title}" disalin.`
+                            )
+                          }
+                        >
+                          <Copy className="w-4 h-4" />
+                          Salin Teks
+                        </Button>
+                        <a
+                          href={buildWhatsAppShareUrl(tpl.body)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
+                        >
+                          <MessageCircle className="w-4 h-4" />
+                          Buka di WhatsApp
+                        </a>
+                      </>
+                    ) : (
+                      <Button size="sm" variant="secondary" disabled>
+                        <Copy className="w-4 h-4" />
+                        Buat Username Dulu untuk Menyalin
+                      </Button>
+                    )}
                   </div>
                 </Card>
               ))}
@@ -642,42 +677,83 @@ export default function MarketingPage() {
               <div className="text-[11px] font-bold uppercase tracking-wider text-[#EF4444]">
                 TAUTAN LANDING REFERRAL PRIBADI
               </div>
-              <h2 className="font-heading text-xl font-bold text-white">
-                Bagikan Halaman Promosi @{data.user.username}
-              </h2>
-              <p className="text-xs text-zinc-300 leading-relaxed">
-                Calon member yang mendaftar lewat tautan ini akan melihat nama
-                lengkap dan tombol WhatsApp Anda sebagai pengajak.
-              </p>
-              <div className="rounded-xl bg-zinc-800 border border-zinc-700 px-3.5 py-2.5 font-mono text-xs text-white break-all">
-                {referralUrl}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    void copyText(referralUrl, "Tautan landing referral disalin.")
-                  }
-                >
-                  <Copy className="w-4 h-4" />
-                  Salin Link
-                </Button>
-                <a
-                  href={buildWhatsAppShareUrl(templates[0].body)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  Bagikan ke WhatsApp
-                </a>
-                <Link
-                  href={`/r/${data.user.username}`}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-white text-zinc-900 text-xs font-semibold hover:bg-zinc-100 transition"
-                >
-                  Lihat Landing Saya
-                </Link>
-              </div>
+              {hasFinalUsername ? (
+                <>
+                  <h2 className="font-heading text-xl font-bold text-white">
+                    Bagikan Halaman Promosi @{data.user.username}
+                  </h2>
+                  <p className="text-xs text-zinc-300 leading-relaxed">
+                    Calon member yang mendaftar lewat tautan ini akan melihat
+                    nama lengkap dan tombol WhatsApp Anda sebagai pengajak.
+                  </p>
+                  <div className="rounded-xl bg-zinc-800 border border-zinc-700 px-3.5 py-2.5 font-mono text-xs text-white break-all">
+                    {referralUrl}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        void copyText(
+                          referralUrl,
+                          "Tautan landing referral disalin."
+                        )
+                      }
+                    >
+                      <Copy className="w-4 h-4" />
+                      Salin Link
+                    </Button>
+                    <a
+                      href={buildWhatsAppShareUrl(templates[0].body)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      Bagikan ke WhatsApp
+                    </a>
+                    <Link
+                      href={`/r/${data.user.username}`}
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-white text-zinc-900 text-xs font-semibold hover:bg-zinc-100 transition"
+                    >
+                      Lihat Landing Saya
+                    </Link>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h2 className="font-heading text-xl font-bold text-white">
+                    Link referral username belum dibuat
+                  </h2>
+                  <p className="text-xs text-zinc-300 leading-relaxed">
+                    Anda masuk menggunakan Google dan belum membuat username
+                    pilihan final, sehingga username internal tidak ditampilkan
+                    atau disalin sebagai link referral. Buat akun manual
+                    opsional{" "}
+                    <span className="font-mono text-white">
+                      username@myfifoglobal.com
+                    </span>{" "}
+                    di Profil → Metode Login agar link{" "}
+                    <span className="font-mono text-white">/r/username</span>{" "}
+                    aktif. Kode referral lama Anda tetap bekerja:{" "}
+                    <span className="font-mono text-white">
+                      {data.user.referralCode}
+                    </span>
+                    .
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Link
+                      href="/dashboard?tab=profile"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-white text-zinc-900 text-xs font-semibold hover:bg-zinc-100 transition"
+                    >
+                      Buat Username di Profil → Metode Login
+                    </Link>
+                    <Button size="sm" variant="secondary" disabled>
+                      <Copy className="w-4 h-4" />
+                      Salin Link Username (Belum Tersedia)
+                    </Button>
+                  </div>
+                </>
+              )}
             </DarkCard>
 
             <Card padding="lg" className="space-y-4">

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/auth";
+import { hasFinalReferralUsername } from "@/lib/auth-helpers";
 import { canAccessCorporatePresentation } from "@/lib/marketing-materials";
 
 export async function GET() {
@@ -27,6 +28,9 @@ export async function GET() {
     select: {
       id: true,
       username: true,
+      manualLoginId: true,
+      passwordHash: true,
+      googleId: true,
       fullName: true,
       role: true,
       city: true,
@@ -103,6 +107,8 @@ export async function GET() {
   return NextResponse.json({
     user: {
       username: user.username,
+      manualLoginId: user.manualLoginId,
+      hasFinalUsername: hasFinalReferralUsername(user),
       fullName: user.fullName,
       role: user.role,
       city: user.city,

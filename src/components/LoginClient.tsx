@@ -27,7 +27,7 @@ export function LoginClient({ nextPath }: { nextPath: string | null }) {
     setError("");
     const cleanId = identifier.trim();
     if (!cleanId || !password) {
-      setError("Username/email dan password wajib diisi.");
+      setError("Identitas login (username / @myfifoglobal.com) dan password wajib diisi.");
       return;
     }
 
@@ -92,7 +92,11 @@ export function LoginClient({ nextPath }: { nextPath: string | null }) {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              <FormField label="Username atau email" htmlFor="login-id">
+              <FormField
+                label="Identitas login manual"
+                htmlFor="login-id"
+                hint="Gunakan username atau username@myfifoglobal.com (bukan kotak masuk email sungguhan)."
+              >
                 <input
                   id="login-id"
                   type="text"
@@ -100,7 +104,7 @@ export function LoginClient({ nextPath }: { nextPath: string | null }) {
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="contoh: holis atau holis@email.com"
+                  placeholder="contoh: holis atau holis@myfifoglobal.com"
                   className={inputBaseClass}
                 />
               </FormField>

@@ -35,6 +35,7 @@ function MemberDashboardInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
+  const isOnboarding = searchParams.get("onboarding") === "1";
   const activeTab = resolveTab(tabParam);
 
   const [data, setData] = useState<DashboardData | null>(null);
@@ -301,6 +302,7 @@ function MemberDashboardInner() {
   }
 
   async function handleUpdateProfile(payload: {
+    fullName?: string;
     city: string;
     waNumber: string;
     currentPassword?: string;
@@ -423,12 +425,20 @@ function MemberDashboardInner() {
 
   const isUnpaidMember = (data.activeCycle?.currentStage ?? 0) === 0;
 
-  const landingUrl =
-    typeof window !== "undefined"
+  const hasFinalUsername = data.user.hasFinalUsername !== false;
+  const landingUrl = hasFinalUsername
+    ? typeof window !== "undefined"
       ? `${window.location.origin}/r/${data.user.username}`
-      : `/r/${data.user.username}`;
+      : `/r/${data.user.username}`
+    : "";
 
   async function handleCopyReferral() {
+    if (!hasFinalUsername || !landingUrl) {
+      setErr(
+        "Link referral username belum dibuat. Buat akun manual opsional di Profil → Metode Login."
+      );
+      return;
+    }
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(landingUrl);
@@ -539,6 +549,9 @@ function MemberDashboardInner() {
         <ProfileTab
           data={data}
           landingUrl={landingUrl}
+          isOnboarding={isOnboarding}
+          onSkipOnboarding={() => navigateTab("overview")}
+          onRefreshDashboard={loadDashboard}
           onUpdateProfile={handleUpdateProfile}
           onLockBank={handleLockBank}
           onChangePassword={handleChangePassword}

@@ -4,6 +4,70 @@
  */
 
 export const CURRENT_TERMS_VERSION = "2026-12-01";
+export const LOGIN_ID_DOMAIN = "myfifoglobal.com";
+
+const RESERVED_USERNAMES = new Set([
+  "admin",
+  "adminmember",
+  "administrator",
+  "developer",
+  "dev",
+  "owner",
+  "support",
+  "cs",
+  "finance",
+  "keuangan",
+  "system",
+  "sistem",
+  "fifo",
+  "fifoglobal",
+  "myfifoglobal",
+  "perusahaan",
+  "company",
+  "konsultan",
+  "consultant",
+  "official",
+  "root",
+  "staff",
+  "management",
+  "manajemen",
+  "billing",
+  "helpdesk",
+  "bantuan",
+]);
+
+export function buildManualLoginId(username: string): string {
+  return `${username.trim().toLowerCase()}@${LOGIN_ID_DOMAIN}`;
+}
+
+export function isReservedUsername(username: string): boolean {
+  const clean = (username || "").trim().toLowerCase();
+  return RESERVED_USERNAMES.has(clean);
+}
+
+export function validateManualUsername(raw: string): {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+} {
+  const normalized = (raw || "").trim().toLowerCase();
+  if (!/^[a-z0-9_]{3,24}$/.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error: "3–24 karakter: huruf kecil, angka, atau garis bawah.",
+    };
+  }
+  if (isReservedUsername(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error:
+        "Username ini dicadangkan untuk peran resmi sistem. Silakan pilih username lain.",
+    };
+  }
+  return { valid: true, normalized };
+}
 
 export function normalizeWhatsappId(raw: string): {
   valid: boolean;
@@ -39,6 +103,53 @@ export function normalizeWhatsappId(raw: string): {
   }
 
   return { valid: true, normalized };
+}
+
+export function isBasicProfileComplete(input: {
+  fullName?: string | null;
+  waNumber?: string | null;
+  city?: string | null;
+  termsVersion?: string | null;
+  termsAcceptedAt?: Date | string | null;
+}): boolean {
+  const nameOk = (input.fullName || "").trim().length >= 2;
+  const cityOk = (input.city || "").trim().length >= 2;
+  const waOk = normalizeWhatsappId(input.waNumber || "").valid;
+  const termsOk = Boolean(input.termsVersion) || Boolean(input.termsAcceptedAt);
+  return nameOk && cityOk && waOk && termsOk;
+}
+
+export function hasFinalReferralUsername(user: {
+  manualLoginId?: string | null;
+  hasPassword?: boolean;
+  passwordHash?: string | null;
+  hasGoogle?: boolean;
+  googleId?: string | null;
+}): boolean {
+  if (user.manualLoginId?.trim()) return true;
+  const hasPw =
+    typeof user.hasPassword === "boolean"
+      ? user.hasPassword
+      : Boolean(user.passwordHash);
+  const hasG =
+    typeof user.hasGoogle === "boolean"
+      ? user.hasGoogle
+      : Boolean(user.googleId);
+  if (!hasPw && hasG) return false;
+  return hasPw;
+}
+
+export function getWaVerificationLabel(
+  waNumber?: string | null,
+  waVerifiedAt?: Date | string | null
+): string {
+  if (!waNumber?.trim()) {
+    return "Nomor WhatsApp belum terisi";
+  }
+  if (waVerifiedAt) {
+    return "Nomor WhatsApp terverifikasi OTP";
+  }
+  return "Nomor WhatsApp terisi, belum terverifikasi OTP";
 }
 
 export function formatWaMeNumber(raw: string | null | undefined, fallback: string): string {
@@ -140,4 +251,37 @@ export function buildStarterCopy(starterCount: number): {
     headline: `Daftar gratis, langsung baca ${starterCount} eBook Starter 30 hari`,
     subline: `Akses ${starterCount} judul eBook Starter pilihan selama 30 hari sebelum aktivasi Tahap 1.`,
   };
+}
+
+export const AUTH_NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, private",
+  Pragma: "no-cache",
+} as const;
+
+export function isSameOriginRequest(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  let originHost = "";
+  try {
+    originHost = new URL(origin).host.toLowerCase();
+  } catch {
+    return false;
+  }
+  if (!originHost) return false;
+
+  const allowedHosts = new Set<string>();
+  const reqHost =
+    request.headers.get("x-forwarded-host") || request.headers.get("host");
+  if (reqHost) {
+    allowedHosts.add(reqHost.split(",")[0].trim().toLowerCase());
+  }
+  for (const envUrl of [process.env.APP_URL, process.env.NEXT_PUBLIC_APP_URL]) {
+    if (!envUrl) continue;
+    try {
+      allowedHosts.add(new URL(envUrl).host.toLowerCase());
+    } catch {
+      // ignore invalid env URL
+    }
+  }
+  return allowedHosts.has(originHost);
 }

@@ -161,7 +161,15 @@ export function GoogleSignInButton({
         setLocalError(data.error || "Gagal menyelesaikan pendaftaran Google.");
         return;
       }
-      finishLogin(data.user?.role);
+      const safeNext = sanitizeNextPath(nextPath);
+      if (safeNext) {
+        router.push(safeNext);
+      } else if (data.user?.role === "MEMBER") {
+        router.push("/dashboard?tab=profile&onboarding=1");
+      } else {
+        router.push(getDefaultHomeForRole(data.user?.role));
+      }
+      router.refresh();
     } catch {
       setLocalError("Koneksi bermasalah. Silakan coba lagi.");
     } finally {

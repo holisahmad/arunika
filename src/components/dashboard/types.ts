@@ -9,7 +9,17 @@ export interface DashboardData {
   user: {
     id: string;
     username: string;
+    manualLoginId?: string | null;
+    manualLoginCreatedAt?: string | null;
     email: string;
+    contactEmail?: string | null;
+    googleEmail?: string | null;
+    googleLinkedAt?: string | null;
+    profileCompletedAt?: string | null;
+    nameChangedAt?: string | null;
+    waVerifiedAt?: string | null;
+    isBasicProfileComplete?: boolean;
+    hasFinalUsername?: boolean;
     fullName: string;
     waNumber: string;
     city: string;

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { validateManualUsername } from "@/lib/auth-helpers";
 
 export async function GET(request: Request) {
   const ip = getClientIp(request.headers);
@@ -13,16 +14,17 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const username = (searchParams.get("username") || "").trim().toLowerCase();
+  const check = validateManualUsername(searchParams.get("username") || "");
 
-  if (!/^[a-z0-9_]{3,24}$/.test(username)) {
+  if (!check.valid) {
     return NextResponse.json({
       valid: false,
       available: false,
-      message: "3–24 karakter: huruf kecil, angka, atau garis bawah.",
+      message: check.error || "Username tidak valid.",
     });
   }
 
+  const username = check.normalized;
   const existing = await prisma.user.findUnique({
     where: { username },
     select: { id: true },

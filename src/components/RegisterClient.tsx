@@ -270,7 +270,7 @@ export function RegisterClient() {
       if (!res.ok) {
         setError(data.error || "Pendaftaran gagal.");
       } else {
-        router.push("/dashboard");
+        router.push("/dashboard?tab=profile&onboarding=1");
         router.refresh();
       }
     } catch {
@@ -359,26 +359,31 @@ export function RegisterClient() {
 
             <div className="grid sm:grid-cols-2 gap-4">
               <FormField
-                label="Username"
+                label="Username (identitas login)"
                 htmlFor="reg-username"
-                hint="3–24 karakter: huruf kecil, angka, garis bawah"
+                hint="Terkunci setelah daftar karena dipakai untuk login & link referral. @myfifoglobal.com bukan email aktif."
                 error={fieldErrors.username}
               >
-                <input
-                  ref={(el) => {
-                    fieldRefs.current.username = el;
-                  }}
-                  id="reg-username"
-                  type="text"
-                  autoComplete="username"
-                  required
-                  placeholder="contoh: sariw"
-                  value={form.username}
-                  onChange={(e) =>
-                    setForm({ ...form, username: e.target.value })
-                  }
-                  className={inputBaseClass}
-                />
+                <div className="flex items-stretch rounded-xl border border-[#E5E7EB] bg-white overflow-hidden focus-within:ring-2 focus-within:ring-[#DC2626]/20 focus-within:border-[#DC2626]">
+                  <input
+                    ref={(el) => {
+                      fieldRefs.current.username = el;
+                    }}
+                    id="reg-username"
+                    type="text"
+                    autoComplete="username"
+                    required
+                    placeholder="contoh: sariw"
+                    value={form.username}
+                    onChange={(e) =>
+                      setForm({ ...form, username: e.target.value })
+                    }
+                    className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2.5 text-sm text-zinc-900 bg-transparent focus:outline-none"
+                  />
+                  <span className="inline-flex items-center px-2.5 bg-zinc-50 border-l border-[#E5E7EB] text-[11px] font-mono font-semibold text-zinc-600 whitespace-nowrap select-none">
+                    @myfifoglobal.com
+                  </span>
+                </div>
                 {usernameStatus.checking ? (
                   <p className="mt-1 text-[11px] text-zinc-500">
                     Memeriksa ketersediaan username...
@@ -397,8 +402,9 @@ export function RegisterClient() {
               </FormField>
 
               <FormField
-                label="Email"
+                label="Email kontak"
                 htmlFor="reg-email"
+                hint="Digunakan sebagai kontak akun; login manual tetap memakai username@myfifoglobal.com."
                 error={fieldErrors.email}
               >
                 <input

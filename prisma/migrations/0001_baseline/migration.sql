@@ -36,8 +36,16 @@ CREATE TABLE "User" (
     "id" TEXT NOT NULL,
     "username" TEXT NOT NULL,
     "email" TEXT NOT NULL,
+    "manualLoginId" TEXT,
     "passwordHash" TEXT,
     "googleId" TEXT,
+    "googleEmail" TEXT,
+    "contactEmail" TEXT,
+    "waVerifiedAt" TIMESTAMP(3),
+    "profileCompletedAt" TIMESTAMP(3),
+    "nameChangedAt" TIMESTAMP(3),
+    "googleLinkedAt" TIMESTAMP(3),
+    "manualLoginCreatedAt" TIMESTAMP(3),
     "fullName" TEXT NOT NULL,
     "waNumber" TEXT NOT NULL,
     "city" TEXT NOT NULL,
@@ -391,7 +399,13 @@ CREATE UNIQUE INDEX "User_username_key" ON "User"("username");
 CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "User_manualLoginId_key" ON "User"("manualLoginId");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "User_googleId_key" ON "User"("googleId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "User_googleEmail_key" ON "User"("googleEmail");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "User_referralCode_key" ON "User"("referralCode");

@@ -248,13 +248,22 @@ export function NetworkTab({ data, landingUrl }: NetworkTabProps) {
                 </Link>
               ) : (
                 <div className="flex flex-wrap justify-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => navigator.clipboard.writeText(landingUrl)}
-                  >
-                    Salin Link Referral
-                  </Button>
+                  {data.user.hasFinalUsername !== false ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => navigator.clipboard.writeText(landingUrl)}
+                    >
+                      Salin Link Referral
+                    </Button>
+                  ) : (
+                    <Link
+                      href="/dashboard?tab=profile"
+                      className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-xl border border-zinc-200 bg-white text-zinc-800 text-xs font-semibold hover:bg-zinc-50 transition"
+                    >
+                      Buat Username Referral
+                    </Link>
+                  )}
                   <Link
                     href="/marketing"
                     className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-xl bg-[#DC2626] text-white text-xs font-semibold hover:bg-[#991B1B] transition"

@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
+import { AUTH_NO_STORE_HEADERS, isSameOriginRequest } from "@/lib/auth-helpers";
 import {
   checkBruteForceLockout,
   checkRateLimit,
@@ -27,6 +28,12 @@ const DUMMY_BCRYPT_HASH =
   "$2b$12$C6UzMDM.H6dfI/f/IKxGhu675n6b8w7pP0n2c8l8fG6t5x9m3wY2q";
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json(
+      { error: "Permintaan lintas origin ditolak." },
+      { status: 403, headers: AUTH_NO_STORE_HEADERS }
+    );
+  }
   const ip = getClientIp(request.headers);
   const rl = checkRateLimit(`login:${ip}`, 10, 60_000);
   if (!rl.allowed) {
@@ -42,7 +49,7 @@ export async function POST(request: Request) {
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Username/email dan password wajib diisi." },
+        { error: "Identitas login (username / @myfifoglobal.com) dan password wajib diisi." },
         { status: 400 }
       );
     }
@@ -61,10 +68,17 @@ export async function POST(request: Request) {
     }
 
     const user = await prisma.user.findFirst({
-      where: { OR: [{ username: idLower }, { email: idLower }] },
+      where: {
+        OR: [
+          { username: idLower },
+          { manualLoginId: idLower },
+          { email: idLower },
+        ],
+      },
       select: {
         id: true,
         username: true,
+        manualLoginId: true,
         role: true,
         accountType: true,
         passwordHash: true,
@@ -75,29 +89,29 @@ export async function POST(request: Request) {
       },
     });
 
-    if (user?.accountType === "PROMO") {
-      return NextResponse.json(
-        { error: "Akun promosi perusahaan tidak dapat login secara langsung." },
-        { status: 403 }
-      );
-    }
-
     if (!user || !user.passwordHash) {
       await bcrypt.compare(parsed.data.password, DUMMY_BCRYPT_HASH);
       recordFailedLogin(idLower);
       return NextResponse.json(
         { error: "Kredensial tidak valid." },
-        { status: 401 }
+        { status: 401, headers: AUTH_NO_STORE_HEADERS }
       );
     }
 
-    // Verifikasi password sebelum mengungkapkan status suspend
+    // Verifikasi password sebelum mengungkapkan status suspend atau promo
     const valid = await bcrypt.compare(parsed.data.password, user.passwordHash);
     if (!valid) {
       recordFailedLogin(idLower);
       return NextResponse.json(
         { error: "Kredensial tidak valid." },
-        { status: 401 }
+        { status: 401, headers: AUTH_NO_STORE_HEADERS }
+      );
+    }
+
+    if (user.accountType === "PROMO") {
+      return NextResponse.json(
+        { error: "Akun promosi perusahaan tidak dapat login secara langsung." },
+        { status: 403, headers: AUTH_NO_STORE_HEADERS }
       );
     }
 
@@ -133,11 +147,19 @@ export async function POST(request: Request) {
       mustChangePassword: user.mustChangePassword,
     });
 
-    const res = NextResponse.json({
-      ok: true,
-      mustChangePassword: user.mustChangePassword,
-      user: { id: user.id, username: user.username, role: user.role },
-    });
+    const res = NextResponse.json(
+      {
+        ok: true,
+        mustChangePassword: user.mustChangePassword,
+        user: {
+          id: user.id,
+          username: user.username,
+          manualLoginId: user.manualLoginId,
+          role: user.role,
+        },
+      },
+      { headers: AUTH_NO_STORE_HEADERS }
+    );
     res.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: "lax",

@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { BRAND_CONFIG } from "@/config/brand";
+import { hasFinalReferralUsername } from "@/lib/auth-helpers";
 import { LandingParallax } from "@/components/LandingParallax";
 import { RefCookieSetter } from "@/components/RefCookieSetter";
 import {
@@ -22,6 +23,9 @@ const getReferrerByUsername = cache(async (username: string) => {
       referralCode: true,
       isSuspended: true,
       accountType: true,
+      manualLoginId: true,
+      passwordHash: true,
+      googleId: true,
     },
   });
 });
@@ -34,7 +38,12 @@ export async function generateMetadata({
   const { username } = await params;
   const user = await getReferrerByUsername(username);
 
-  if (!user || user.isSuspended || user.accountType === "PROMO") {
+  if (
+    !user ||
+    user.isSuspended ||
+    user.accountType === "PROMO" ||
+    !hasFinalReferralUsername(user)
+  ) {
     return {
       title: `Undangan Tidak Ditemukan — ${BRAND_CONFIG.name}`,
     };
@@ -85,14 +94,27 @@ export default async function MemberReferralLandingPage({
     getLandingPublicData(),
   ]);
 
-  if (!user || user.isSuspended || user.accountType === "PROMO") {
+  if (
+    !user ||
+    user.isSuspended ||
+    user.accountType === "PROMO" ||
+    !hasFinalReferralUsername(user)
+  ) {
     notFound();
   }
 
   return (
     <>
       <RefCookieSetter referralCode={user.referralCode} />
-      <LandingParallax referrer={user} publicData={publicData} />
+      <LandingParallax
+        referrer={{
+          username: user.username,
+          fullName: user.fullName,
+          waNumber: user.waNumber,
+          referralCode: user.referralCode,
+        }}
+        publicData={publicData}
+      />
     </>
   );
 }

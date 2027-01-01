@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Lock, LogOut, ShieldAlert, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Circle, Eye, EyeOff, Lock, LogOut, ShieldAlert, ShieldCheck } from "lucide-react";
 import { Card, DarkCard } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -10,13 +10,18 @@ import { FormField, inputBaseClass } from "@/components/ui/FormField";
 import { StatusBanner } from "@/components/ui/StatusBanner";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { GoogleLinkSection } from "@/components/GoogleLinkSection";
 import { maskAccountNumber } from "@/lib/dashboard-helpers";
 import { formatRoleLabel } from "@/lib/ui-labels";
 import {
   SUPPORTED_BANK_OPTIONS,
   validateBankAccountInput,
 } from "@/lib/bank-helpers";
-import { normalizeWhatsappId } from "@/lib/auth-helpers";
+import {
+  getWaVerificationLabel,
+  hasFinalReferralUsername,
+  normalizeWhatsappId,
+} from "@/lib/auth-helpers";
 import { DashboardData, formatCycleStatusId } from "./types";
 import {
   formatCooldownEndId,
@@ -26,7 +31,11 @@ import {
 interface ProfileTabProps {
   data: DashboardData;
   landingUrl: string;
+  isOnboarding?: boolean;
+  onSkipOnboarding?: () => void;
+  onRefreshDashboard?: () => Promise<void> | void;
   onUpdateProfile: (payload: {
+    fullName?: string;
     city: string;
     waNumber: string;
     currentPassword?: string;
@@ -61,6 +70,9 @@ function getPasswordStrength(pw: string): {
 export function ProfileTab({
   data,
   landingUrl,
+  isOnboarding = false,
+  onSkipOnboarding,
+  onRefreshDashboard,
   onUpdateProfile,
   onLockBank,
   onChangePassword,
@@ -69,8 +81,63 @@ export function ProfileTab({
   const router = useRouter();
   const isImpersonating = Boolean(data.impersonatorId);
   const hasPassword = data.user.hasPassword !== false;
+  const hasFinalUsername =
+    typeof data.user.hasFinalUsername === "boolean"
+      ? data.user.hasFinalUsername
+      : hasFinalReferralUsername({
+          manualLoginId: data.user.manualLoginId,
+          hasPassword,
+          hasGoogle: Boolean(data.user.hasGoogle),
+        });
+  const waVerificationLabel = getWaVerificationLabel(
+    data.user.waNumber,
+    data.user.waVerifiedAt
+  );
+  const profileChecklist = [
+    {
+      label: "Nama lengkap",
+      done: (data.user.fullName || "").trim().length >= 2,
+      detail: data.user.fullName || "Belum terisi",
+    },
+    {
+      label: "Nomor WhatsApp",
+      done: normalizeWhatsappId(data.user.waNumber || "").valid,
+      detail: waVerificationLabel,
+    },
+    {
+      label: "Kota domisili",
+      done: (data.user.city || "").trim().length >= 2,
+      detail: data.user.city || "Belum terisi",
+    },
+    {
+      label: "Persetujuan ketentuan",
+      done: Boolean(data.user.termsVersion || data.user.termsAcceptedAt),
+      detail: data.user.termsVersion
+        ? `Versi ${data.user.termsVersion}`
+        : data.user.termsAcceptedAt
+        ? "Sudah disetujui"
+        : "Belum tercatat",
+    },
+    {
+      label: "Metode login manual (@myfifoglobal.com)",
+      done: Boolean(data.user.manualLoginId),
+      detail: data.user.manualLoginId
+        ? `Aktif (${data.user.manualLoginId})`
+        : "Belum dibuat (opsional)",
+    },
+    {
+      label: "Login Google",
+      done: Boolean(data.user.hasGoogle),
+      detail: data.user.hasGoogle
+        ? data.user.googleEmail
+          ? `Terhubung (${data.user.googleEmail})`
+          : "Terhubung"
+        : "Belum terhubung (opsional)",
+    },
+  ];
 
-  // Editable personal fields (City & WA)
+  // Editable personal fields (Full name, City & WA)
+  const [fullName, setFullName] = useState(data.user.fullName);
   const [city, setCity] = useState(data.user.city);
   const [waNumber, setWaNumber] = useState(data.user.waNumber);
   const [waPassword, setWaPassword] = useState("");
@@ -81,9 +148,10 @@ export function ProfileTab({
   const [profileSaving, setProfileSaving] = useState(false);
 
   useEffect(() => {
+    setFullName(data.user.fullName);
     setCity(data.user.city);
     setWaNumber(data.user.waNumber);
-  }, [data.user.city, data.user.waNumber]);
+  }, [data.user.fullName, data.user.city, data.user.waNumber]);
 
   const waChanged =
     waNumber.replace(/[^0-9]/g, "") !==
@@ -172,8 +240,15 @@ export function ProfileTab({
       return;
     }
 
+    const cleanName = fullName.replace(/\s+/g, " ").trim();
+    if (cleanName.length < 2) {
+      setProfileErr("Nama lengkap minimal 2 karakter.");
+      return;
+    }
+
     setProfileSaving(true);
     const res = await onUpdateProfile({
+      fullName: cleanName,
       city: city.trim(),
       waNumber: waCheck.normalized,
       currentPassword: waChanged && hasPassword ? waPassword : undefined,
@@ -184,7 +259,7 @@ export function ProfileTab({
     if (!res.ok) {
       setProfileErr(res.error || "Gagal memperbarui profil.");
     } else {
-      setProfileOk("Kota domisili / nomor WhatsApp berhasil diperbarui.");
+      setProfileOk("Data profil berhasil diperbarui.");
       setWaPassword("");
       setConfirmWaGoogle(false);
     }
@@ -419,6 +494,34 @@ export function ProfileTab({
         </Button>
       </div>
 
+      {isOnboarding && !data.user.profileCompletedAt && (
+        <Card padding="lg" className="border-[#DC2626]/30 bg-red-50/40 space-y-3">
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#991B1B]">
+              SELAMAT DATANG
+            </div>
+            <h2 className="font-heading text-lg font-bold text-zinc-900 mt-0.5">
+              Lengkapi data profil Anda
+            </h2>
+            <p className="text-xs text-zinc-600 mt-1">
+              Periksa nama, nomor WhatsApp, kota domisili, dan opsional atur metode login Anda. Anda juga boleh melewati langkah ini untuk melihat Beranda terlebih dahulu.
+            </p>
+          </div>
+          {onSkipOnboarding && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={onSkipOnboarding}
+              >
+                Lewati dulu, lihat Home
+              </Button>
+            </div>
+          )}
+        </Card>
+      )}
+
       {isImpersonating && (
         <StatusBanner
           tone="warning"
@@ -450,8 +553,18 @@ export function ProfileTab({
             <dl className="divide-y divide-zinc-100 text-sm">
               {[
                 { label: "Nama lengkap", value: data.user.fullName },
-                { label: "Username", value: `@${data.user.username}`, mono: true },
-                { label: "Email", value: data.user.email },
+                {
+                  label: "Username (terkunci)",
+                  value: `@${data.user.username}`,
+                  mono: true,
+                },
+                {
+                  label: "Identitas Login Manual",
+                  value: data.user.manualLoginId || "Belum dibuat (opsional)",
+                  mono: Boolean(data.user.manualLoginId),
+                },
+                { label: "Email kontak", value: data.user.contactEmail || data.user.email },
+                { label: "Status WhatsApp", value: waVerificationLabel },
                 { label: "Peran Akun", value: formatRoleLabel(data.user.role) },
                 {
                   label: "Pengajak",
@@ -497,26 +610,60 @@ export function ProfileTab({
 
             <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-zinc-100">
               <span className="text-[11px] text-zinc-500">
-                Nama lengkap, username, dan email mengikat untuk audit &amp; kesesuaian rekening. Ajukan tiket jika perlu koreksi.
+                Username &amp; identitas @myfifoglobal.com terkunci setelah dibuat karena dipakai login dan link referral. Nama lengkap boleh diubah dan tercatat di audit log.
               </span>
               <Button
                 size="sm"
                 variant="soft"
                 onClick={() => onOpenChat("ACCOUNT")}
               >
-                Minta Perubahan Data
+                Minta Bantuan Akun
               </Button>
             </div>
           </Card>
 
-          {/* KELOLA KOTA & WHATSAPP */}
+          {/* CHECKLIST KELENGKAPAN PROFIL (NON-BLOCKING) */}
+          <Card padding="lg" className="space-y-3.5">
+            <div>
+              <h2 className="font-heading text-lg font-bold text-zinc-900">
+                Checklist kelengkapan profil
+              </h2>
+              <p className="text-xs text-zinc-500 mt-0.5">
+                Informasi jujur status akun Anda. Checklist ini tidak mengunci Beranda maupun halaman informasi.
+              </p>
+            </div>
+            <ul className="divide-y divide-zinc-100 text-xs">
+              {profileChecklist.map((item) => (
+                <li
+                  key={item.label}
+                  className="py-2.5 flex items-start gap-2.5"
+                >
+                  {item.done ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  ) : (
+                    <Circle className="w-4 h-4 text-zinc-400 shrink-0 mt-0.5" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-semibold text-zinc-900">
+                      {item.label}
+                    </div>
+                    <div className="text-[11px] text-zinc-600 mt-0.5 break-all">
+                      {item.detail}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          {/* KELOLA NAMA, KOTA & WHATSAPP */}
           <Card padding="lg" className="space-y-4">
             <div>
               <h2 className="font-heading text-lg font-bold text-zinc-900">
-                WhatsApp &amp; kota domisili
+                Data profil, WhatsApp &amp; kota
               </h2>
               <p className="text-xs text-zinc-500 mt-0.5">
-                Perubahan nomor WhatsApp langsung dipakai pada tombol konsultasi tautan referral Anda.
+                Perubahan nama tercatat di audit log dan tampil pada halaman referral Anda. Username tetap terkunci.
               </p>
             </div>
 
@@ -524,6 +671,22 @@ export function ProfileTab({
             {profileOk && <StatusBanner tone="success" description={profileOk} />}
 
             <form onSubmit={handleProfileSubmit} className="space-y-3.5">
+              <FormField
+                label="Nama lengkap (boleh diubah)"
+                htmlFor="prof-fullname"
+                hint="Perubahan nama dicatat pada audit keamanan akun."
+              >
+                <input
+                  id="prof-fullname"
+                  type="text"
+                  required
+                  disabled={isImpersonating}
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className={inputBaseClass}
+                />
+              </FormField>
+
               <div className="grid sm:grid-cols-2 gap-3.5">
                 <FormField
                   label="Nomor WhatsApp aktif"
@@ -610,10 +773,25 @@ export function ProfileTab({
                 loading={profileSaving}
                 disabled={isImpersonating}
               >
-                Simpan WhatsApp &amp; Kota
+                Simpan Data Profil
               </Button>
             </form>
           </Card>
+
+          {/* METODE LOGIN (MANUAL FIFO & GOOGLE) */}
+          <div id="metode-login">
+            <GoogleLinkSection
+              username={data.user.username}
+              manualLoginId={data.user.manualLoginId}
+              hasPassword={hasPassword}
+              hasGoogle={Boolean(data.user.hasGoogle)}
+              googleEmail={data.user.googleEmail}
+              googleLinkedAt={data.user.googleLinkedAt}
+              role={data.user.role}
+              isImpersonating={isImpersonating}
+              onRefresh={onRefreshDashboard}
+            />
+          </div>
 
           {/* UBAH / BUAT PASSWORD */}
           <Card padding="lg" className="space-y-4">
@@ -763,29 +941,66 @@ export function ProfileTab({
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#EF4444]">
               LINK REFERRAL PRIBADI
             </div>
-            <div className="font-mono text-2xl font-bold text-white">
-              /r/{data.user.username}
-            </div>
-            <p className="text-xs text-zinc-400">
-              Kode referral terisi otomatis bila calon member membuka tautan
-              ini.
-            </p>
-            <div className="grid grid-cols-2 gap-2.5">
-              <CopyButton
-                value={landingUrl}
-                label="Salin link"
-                variant="light"
-                size="md"
-              />
-              <a
-                href={waShareHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-sm font-semibold transition"
-              >
-                Bagikan WA
-              </a>
-            </div>
+            {hasFinalUsername ? (
+              <>
+                <div className="font-mono text-2xl font-bold text-white break-all">
+                  /r/{data.user.username}
+                </div>
+                <p className="text-xs text-zinc-400">
+                  Kode referral terisi otomatis bila calon member membuka tautan
+                  ini. Perubahan nama tidak mengubah URL username.
+                </p>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <CopyButton
+                    value={landingUrl}
+                    label="Salin link"
+                    variant="light"
+                    size="md"
+                  />
+                  <a
+                    href={waShareHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-sm font-semibold transition"
+                  >
+                    Bagikan WA
+                  </a>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="font-heading text-lg font-bold text-white">
+                  Link referral username belum dibuat
+                </div>
+                <p className="text-xs text-zinc-300 leading-relaxed">
+                  Akun Google Anda belum memiliki username pilihan final, jadi
+                  username internal tidak ditampilkan sebagai link referral.
+                  Buat akun manual opsional{" "}
+                  <span className="font-mono text-white">
+                    username@myfifoglobal.com
+                  </span>{" "}
+                  di bagian Metode Login agar link{" "}
+                  <span className="font-mono text-white">/r/username</span>{" "}
+                  aktif. Kode referral lama Anda tetap bekerja:{" "}
+                  <span className="font-mono text-white">
+                    {data.user.referralCode}
+                  </span>
+                  .
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  fullWidth
+                  onClick={() => {
+                    document
+                      .getElementById("metode-login")
+                      ?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                >
+                  Buat Username di Metode Login
+                </Button>
+              </>
+            )}
           </DarkCard>
         </div>
 

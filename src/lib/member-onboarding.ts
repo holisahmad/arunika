@@ -33,6 +33,7 @@ export interface OnboardingChecklistResult {
 export interface MemberJourneyInput {
   city?: string | null;
   waNumber?: string | null;
+  waVerifiedAt?: string | null;
   hasLockedBank: boolean;
   hasReadEbook: boolean;
   lastReadTitle?: string | null;
@@ -77,7 +78,11 @@ export function buildOnboardingChecklist(
     {
       id: "profile",
       title: "Lengkapi Profil (Kota & WhatsApp)",
-      description: "Pastikan kota domisili dan nomor WhatsApp aktif tercatat benar.",
+      description: !input.waNumber?.trim()
+        ? "Pastikan kota domisili dan nomor WhatsApp aktif tercatat benar."
+        : input.waVerifiedAt
+        ? "Kota domisili dan nomor WhatsApp terverifikasi OTP."
+        : "Nomor WhatsApp terisi, belum terverifikasi OTP.",
       done: hasProfile,
       actionLabel: "Lengkapi Profil",
       actionType: "profile",

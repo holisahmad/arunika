@@ -4,6 +4,10 @@ import { getServerSession } from "@/lib/auth";
 import { maskAccountNumber } from "@/lib/dashboard-helpers";
 import { maskBankSnapshot } from "@/lib/deposit-invoice";
 import { getGatewayRuntimeConfig } from "@/lib/payment-gateway";
+import {
+  hasFinalReferralUsername,
+  isBasicProfileComplete,
+} from "@/lib/auth-helpers";
 
 export async function GET() {
   const session = await getServerSession();
@@ -38,7 +42,15 @@ export async function GET() {
       select: {
         id: true,
         username: true,
+        manualLoginId: true,
+        manualLoginCreatedAt: true,
         email: true,
+        contactEmail: true,
+        googleEmail: true,
+        googleLinkedAt: true,
+        profileCompletedAt: true,
+        nameChangedAt: true,
+        waVerifiedAt: true,
         fullName: true,
         waNumber: true,
         city: true,
@@ -286,6 +298,18 @@ export async function GET() {
       ...safeUser,
       hasPassword: Boolean(passwordHash),
       hasGoogle: Boolean(googleId),
+      hasFinalUsername: hasFinalReferralUsername({
+        manualLoginId: user.manualLoginId,
+        passwordHash,
+        googleId,
+      }),
+      isBasicProfileComplete: isBasicProfileComplete({
+        fullName: user.fullName,
+        waNumber: user.waNumber,
+        city: user.city,
+        termsVersion: user.termsVersion,
+        termsAcceptedAt: user.termsAcceptedAt,
+      }),
     },
     impersonatorId: session.impersonatorId || null,
     paidReferralCount,

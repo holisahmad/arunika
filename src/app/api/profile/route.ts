@@ -3,13 +3,19 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/auth";
-import { normalizeWhatsappId } from "@/lib/auth-helpers";
+import {
+  AUTH_NO_STORE_HEADERS,
+  isBasicProfileComplete,
+  isSameOriginRequest,
+  normalizeWhatsappId,
+} from "@/lib/auth-helpers";
 import { normalizeCityName } from "@/lib/bank-helpers";
 import { recordAuditLog } from "@/lib/audit";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { invalidateCache } from "@/lib/cache";
 
 const profilePatchSchema = z.object({
+  fullName: z.string().trim().min(2, "Nama lengkap minimal 2 karakter").max(80, "Nama lengkap maksimal 80 karakter").optional(),
   city: z.string().trim().min(2, "Kota domisili minimal 2 karakter").max(60).optional(),
   waNumber: z.string().trim().min(9, "Nomor WhatsApp minimal 9 digit").max(22).optional(),
   currentPassword: z.string().optional(),
@@ -19,6 +25,12 @@ const profilePatchSchema = z.object({
 });
 
 export async function PATCH(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json(
+      { error: "Permintaan lintas origin ditolak." },
+      { status: 403, headers: AUTH_NO_STORE_HEADERS }
+    );
+  }
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
@@ -53,8 +65,12 @@ export async function PATCH(request: Request) {
       );
     }
 
-    // Mode khusus pembaruan preferensi notifikasi tanpa mengubah kota/WA
-    if (parsed.data.city === undefined && parsed.data.waNumber === undefined) {
+    // Mode khusus pembaruan preferensi notifikasi tanpa mengubah kota/WA/nama
+    if (
+      parsed.data.fullName === undefined &&
+      parsed.data.city === undefined &&
+      parsed.data.waNumber === undefined
+    ) {
       if (
         parsed.data.notifLiveToastOptOut === undefined &&
         parsed.data.notifStarterOptOut === undefined
@@ -106,22 +122,47 @@ export async function PATCH(request: Request) {
       where: { id: session.userId },
       select: {
         id: true,
+        username: true,
+        fullName: true,
         city: true,
         waNumber: true,
         passwordHash: true,
+        termsVersion: true,
+        termsAcceptedAt: true,
+        profileCompletedAt: true,
       },
     });
     if (!user) {
       return NextResponse.json({ error: "Sesi Anda telah berakhir. Silakan login kembali." }, { status: 401 });
     }
 
+    const cleanFullName =
+      parsed.data.fullName !== undefined
+        ? parsed.data.fullName.replace(/\s+/g, " ").trim()
+        : user.fullName;
+    if (cleanFullName.length < 2 || cleanFullName.length > 80) {
+      return NextResponse.json(
+        { error: "Nama lengkap wajib 2–80 karakter." },
+        { status: 400 }
+      );
+    }
+
+    const nameChanged = cleanFullName !== user.fullName;
     const waChanged = waCheck.normalized !== user.waNumber;
     const cityChanged = cleanCity !== user.city;
+    const completeNow = isBasicProfileComplete({
+      fullName: cleanFullName,
+      waNumber: waCheck.normalized,
+      city: cleanCity,
+      termsVersion: user.termsVersion,
+      termsAcceptedAt: user.termsAcceptedAt,
+    });
+    const shouldMarkComplete = completeNow && !user.profileCompletedAt;
 
-    if (!waChanged && !cityChanged) {
+    if (!nameChanged && !waChanged && !cityChanged && !shouldMarkComplete) {
       return NextResponse.json({
         ok: true,
-        message: "Tidak ada perubahan pada kota atau nomor WhatsApp.",
+        message: "Tidak ada perubahan pada data profil.",
       });
     }
 
@@ -175,34 +216,67 @@ export async function PATCH(request: Request) {
       }
     }
 
-    await prisma.user.update({
+    const now = new Date();
+    const updated = await prisma.user.update({
       where: { id: user.id },
       data: {
+        fullName: cleanFullName,
         city: cleanCity,
         waNumber: waCheck.normalized,
+        ...(nameChanged ? { nameChangedAt: now } : {}),
+        ...(shouldMarkComplete ? { profileCompletedAt: now } : {}),
+      },
+      select: {
+        fullName: true,
+        city: true,
+        waNumber: true,
+        nameChangedAt: true,
+        profileCompletedAt: true,
       },
     });
 
-    if (cityChanged) {
+    if (cityChanged || nameChanged) {
       invalidateCache("landing:public:summary");
     }
 
-    await recordAuditLog({
-      actorId: session.userId,
-      action: "UPDATE_PROFILE",
-      targetUserId: user.id,
-      metadata: {
-        cityChanged,
-        waChanged,
-        city: cleanCity,
-      },
-    });
+    if (nameChanged) {
+      await recordAuditLog({
+        actorId: session.userId,
+        action: "UPDATE_DISPLAY_NAME",
+        targetUserId: user.id,
+        ipAddress: ip,
+        metadata: {
+          username: user.username,
+          oldName: user.fullName,
+          newName: cleanFullName,
+        },
+      });
+    }
+
+    if (cityChanged || waChanged || shouldMarkComplete) {
+      await recordAuditLog({
+        actorId: session.userId,
+        action: "UPDATE_PROFILE",
+        targetUserId: user.id,
+        ipAddress: ip,
+        metadata: {
+          nameChanged,
+          cityChanged,
+          waChanged,
+          profileCompleted: shouldMarkComplete,
+          city: cleanCity,
+        },
+      });
+    }
 
     return NextResponse.json({
       ok: true,
-      city: cleanCity,
-      waNumber: waCheck.normalized,
-      message: "Data kota dan/atau WhatsApp berhasil diperbarui.",
+      fullName: updated.fullName,
+      city: updated.city,
+      waNumber: updated.waNumber,
+      nameChangedAt: updated.nameChangedAt?.toISOString() || null,
+      profileCompletedAt: updated.profileCompletedAt?.toISOString() || null,
+      message: "Data profil berhasil diperbarui.",
     });
   } catch (err) {
     console.error("Profile update error:", err);

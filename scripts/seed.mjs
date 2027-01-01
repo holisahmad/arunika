@@ -56,17 +56,22 @@ async function main() {
     process.env.SEED_FORCE_PASSWORD_CHANGE === "true";
 
   for (const u of corporateUsers) {
+    const manualLoginId = `${u.username.toLowerCase()}@myfifoglobal.com`;
     const user = await prisma.user.upsert({
       where: { username: u.username },
       update: {},
       create: {
         ...u,
+        manualLoginId,
+        manualLoginCreatedAt: new Date(),
         passwordHash,
         mustChangePassword: forcePasswordChange,
         wallet: { create: {} },
       },
     });
-    console.log(`Seeded ${user.role}: ${user.username} (${user.email})`);
+    console.log(
+      `Seeded ${user.role}: ${user.username} (${user.manualLoginId || manualLoginId})`
+    );
   }
 
   const appName = (process.env.NEXT_PUBLIC_APP_NAME || "ARUNIKA").trim() || "ARUNIKA";

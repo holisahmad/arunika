@@ -149,6 +149,7 @@ export function OverviewTab({
   const journeyInput = {
     city: data.user.city,
     waNumber: data.user.waNumber,
+    waVerifiedAt: data.user.waVerifiedAt ?? null,
     hasLockedBank: Boolean(data.bankAccount?.isLocked),
     hasReadEbook: Boolean(lastRead),
     lastReadTitle: lastRead?.title ?? null,
@@ -394,6 +395,20 @@ export function OverviewTab({
       )}
 
       {/* BENTO TOP: DARK WALLET + 5 SLOT PROGRESS */}
+      {!data.user.profileCompletedAt &&
+        !data.user.isBasicProfileComplete &&
+        !data.impersonatorId && (
+          <StatusBanner
+            tone="info"
+            title="Lengkapi profil akun Anda"
+            description="Pastikan nama, nomor WhatsApp, dan kota domisili Anda sudah sesuai. Anda tetap bisa menjelajahi Beranda terlebih dahulu."
+            action={
+              <Button size="sm" variant="secondary" onClick={onGoProfile}>
+                Lengkapi Profil
+              </Button>
+            }
+          />
+        )}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
         <DarkCard
           padding="lg"

@@ -100,8 +100,16 @@ model User {
   id            String    @id @default(cuid())
   username      String    @unique
   email         String    @unique
+  manualLoginId String?   @unique
   passwordHash  String?
   googleId      String?   @unique
+  googleEmail   String?   @unique
+  contactEmail  String?
+  waVerifiedAt          DateTime?
+  profileCompletedAt    DateTime?
+  nameChangedAt         DateTime?
+  googleLinkedAt        DateTime?
+  manualLoginCreatedAt  DateTime?
   fullName      String
   waNumber      String
   city          String

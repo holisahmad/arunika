@@ -14,7 +14,9 @@ import {
 import { hashPreviewToken, isPreviewLinkActive } from "@/lib/ebook-preview";
 import {
   CURRENT_TERMS_VERSION,
+  buildManualLoginId,
   normalizeWhatsappId,
+  validateManualUsername,
 } from "@/lib/auth-helpers";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -101,13 +103,22 @@ export async function POST(request: Request) {
       );
     }
 
-    const username = parsed.data.username;
+    const usernameCheck = validateManualUsername(parsed.data.username);
+    if (!usernameCheck.valid) {
+      return NextResponse.json(
+        { error: usernameCheck.error || "Username tidak valid." },
+        { status: 400 }
+      );
+    }
+
+    const username = usernameCheck.normalized;
+    const manualLoginId = buildManualLoginId(username);
     const email = parsed.data.email;
 
     const [existing, existingWa] = await Promise.all([
       prisma.user.findFirst({
-        where: { OR: [{ username }, { email }] },
-        select: { id: true, username: true, email: true },
+        where: { OR: [{ username }, { manualLoginId }, { email }] },
+        select: { id: true, username: true, manualLoginId: true, email: true },
       }),
       prisma.user.findFirst({
         where: { waNumber: waCheck.normalized },
@@ -118,9 +129,10 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            existing.username === username
+            existing.username === username ||
+            existing.manualLoginId === manualLoginId
               ? "Username sudah digunakan."
-              : "Email sudah terdaftar.",
+              : "Email kontak sudah terdaftar.",
         },
         { status: 409 }
       );
@@ -216,7 +228,10 @@ export async function POST(request: Request) {
         user = await prisma.user.create({
           data: {
             username,
+            manualLoginId,
+            manualLoginCreatedAt: now,
             email,
+            contactEmail: email,
             passwordHash,
             fullName: parsed.data.fullName,
             waNumber: waCheck.normalized,

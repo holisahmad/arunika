@@ -11,12 +11,16 @@ import {
   signSessionToken,
 } from "@/lib/auth";
 import {
+  AUTH_NO_STORE_HEADERS,
   CURRENT_TERMS_VERSION,
   GoogleTokenInfoClaims,
+  isSameOriginRequest,
   normalizeWhatsappId,
   validateGoogleTokenClaims,
 } from "@/lib/auth-helpers";
+import { recordAuditLog } from "@/lib/audit";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { getOrCreateRequestId, logStructured } from "@/lib/logger";
 
 const googleSchema = z.object({
   idToken: z.string().min(10),
@@ -44,6 +48,13 @@ function buildGoogleRefCode(baseSlug: string): string {
 }
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json(
+      { error: "Permintaan lintas origin ditolak." },
+      { status: 403, headers: AUTH_NO_STORE_HEADERS }
+    );
+  }
+  const requestId = getOrCreateRequestId(request);
   const ip = getClientIp(request.headers);
   const rl = checkRateLimit(`google:${ip}`, 10, 60_000);
   if (!rl.allowed) {
@@ -66,7 +77,8 @@ export async function POST(request: Request) {
     }
 
     const verifyRes = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(parsed.data.idToken)}`
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(parsed.data.idToken)}`,
+      { signal: AbortSignal.timeout(5000) }
     );
     if (!verifyRes.ok) {
       return NextResponse.json(
@@ -83,61 +95,58 @@ export async function POST(request: Request) {
 
     const { email, sub, name } = claimsCheck;
 
-    // 1. Cari by googleId terlebih dahulu
+    // 1. Cari by googleId terlebih dahulu (semua role termasuk manajemen boleh bila sudah dihubungkan eksplisit)
     let user = await prisma.user.findUnique({
       where: { googleId: sub },
       select: {
         id: true,
         username: true,
+        manualLoginId: true,
         role: true,
         accountType: true,
         isSuspended: true,
         googleId: true,
+        googleEmail: true,
+        googleLinkedAt: true,
         sessionVersion: true,
       },
     });
 
-    // 2. Jika belum tertaut googleId, cek by email yang sudah verified
+    // 2. Jika belum tertaut googleId, JANGAN auto-link berdasarkan email lama.
+    //    Jika ada akun dengan email/contactEmail/googleEmail yang sama, minta login manual & link eksplisit.
     if (!user) {
-      const byEmail = await prisma.user.findUnique({
-        where: { email },
+      const existingByEmail = await prisma.user.findFirst({
+        where: {
+          OR: [
+            { email },
+            { contactEmail: email },
+            { googleEmail: email },
+          ],
+        },
         select: {
           id: true,
-          username: true,
-          role: true,
           accountType: true,
-          isSuspended: true,
           googleId: true,
-          sessionVersion: true,
         },
       });
 
-      if (byEmail) {
-        if (byEmail.accountType === "PROMO") {
+      if (existingByEmail) {
+        if (existingByEmail.accountType === "PROMO") {
           return NextResponse.json(
             { error: "Akun promosi perusahaan tidak dapat login." },
             { status: 403 }
           );
         }
-        if (byEmail.googleId && byEmail.googleId !== sub) {
-          return NextResponse.json(
-            { error: "Email ini sudah terhubung dengan akun Google lain." },
-            { status: 409 }
-          );
-        }
-        user = await prisma.user.update({
-          where: { id: byEmail.id },
-          data: { googleId: sub },
-          select: {
-            id: true,
-            username: true,
-            role: true,
-            accountType: true,
-            isSuspended: true,
-            googleId: true,
-            sessionVersion: true,
+        return NextResponse.json(
+          {
+            error:
+              existingByEmail.googleId && existingByEmail.googleId !== sub
+                ? "Email Google ini sudah terhubung dengan akun Google lain."
+                : "Email Google ini sudah terkait dengan akun lain. Silakan masuk secara manual terlebih dahulu, lalu hubungkan akun Google Anda di menu Profil & Rekening.",
+            code: "GOOGLE_LINK_REQUIRED",
           },
-        });
+          { status: 409 }
+        );
       }
     }
 
@@ -237,8 +246,12 @@ export async function POST(request: Request) {
           user = await prisma.user.create({
             data: {
               username,
+              manualLoginId: null,
               email,
+              contactEmail: email,
               googleId: sub,
+              googleEmail: email,
+              googleLinkedAt: now,
               fullName: name || username,
               waNumber: waCheck.normalized,
               city,
@@ -252,10 +265,13 @@ export async function POST(request: Request) {
             select: {
               id: true,
               username: true,
+              manualLoginId: true,
               role: true,
               accountType: true,
               isSuspended: true,
               googleId: true,
+              googleEmail: true,
+              googleLinkedAt: true,
               sessionVersion: true,
             },
           });
@@ -287,6 +303,45 @@ export async function POST(request: Request) {
       );
     }
 
+    // Perbarui googleEmail dari klaim terverifikasi bila berubah; googleLinkedAt hanya diisi saat pertama kali
+    if (user.googleEmail !== email || !user.googleLinkedAt) {
+      try {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            googleEmail: email,
+            ...(user.googleLinkedAt ? {} : { googleLinkedAt: new Date() }),
+          },
+        });
+      } catch (e) {
+        if (
+          e instanceof Prisma.PrismaClientKnownRequestError &&
+          e.code === "P2002"
+        ) {
+          return NextResponse.json(
+            { error: "Email Google ini sudah digunakan oleh akun lain." },
+            { status: 409 }
+          );
+        }
+        throw e;
+      }
+    }
+
+    if (user.role !== "MEMBER") {
+      await recordAuditLog({
+        actorId: user.id,
+        action: "GOOGLE_LOGIN_MANAGEMENT",
+        targetUserId: user.id,
+        ipAddress: ip,
+        metadata: {
+          username: user.username,
+          manualLoginId: user.manualLoginId,
+          role: user.role,
+          googleEmail: email,
+        },
+      });
+    }
+
     const token = await signSessionToken({
       userId: user.id,
       role: user.role,
@@ -294,10 +349,18 @@ export async function POST(request: Request) {
       sessionVersion: user.sessionVersion,
     });
 
-    const res = NextResponse.json({
-      ok: true,
-      user: { id: user.id, username: user.username, role: user.role },
-    });
+    const res = NextResponse.json(
+      {
+        ok: true,
+        user: {
+          id: user.id,
+          username: user.username,
+          manualLoginId: user.manualLoginId,
+          role: user.role,
+        },
+      },
+      { headers: AUTH_NO_STORE_HEADERS }
+    );
     res.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: "lax",
@@ -307,10 +370,17 @@ export async function POST(request: Request) {
     });
     return res;
   } catch (err) {
-    console.error("Google OAuth error:", err);
+    logStructured({
+      level: "error",
+      event: "AUTH_GOOGLE_ERROR",
+      requestId,
+      route: "/api/auth/google",
+      msg: "Gagal memproses login Google.",
+      meta: err,
+    });
     return NextResponse.json(
       { error: "Gagal memproses login Google." },
-      { status: 500 }
+      { status: 500, headers: { ...AUTH_NO_STORE_HEADERS, "x-request-id": requestId } }
     );
   }
 }
